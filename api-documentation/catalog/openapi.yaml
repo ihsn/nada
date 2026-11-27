@@ -277,11 +277,6 @@ paths:
             `col1,col2`. Also accepts repeated parameters: `collection[]=col1&collection[]=col2`.
           schema:
             type: string
-        - name: topic
-          in: query
-          description: Filter by topic ID or name. Separate multiple values with a pipe.
-          schema:
-            type: string
         - name: tag
           in: query
           description: Filter by tag. Separate multiple values with a pipe.
@@ -342,7 +337,7 @@ paths:
             enum: ["true", "false"]
         - name: include_facets
           in: query
-          description: Set to `1` to include facet counts (dataset types, countries, topics, etc.) alongside the results.
+          description: Set to `1` to include facet counts (dataset types, countries, collections, etc.) alongside the results.
           schema:
             type: integer
             enum: [0, 1]
