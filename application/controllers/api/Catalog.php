@@ -558,6 +558,11 @@ class Catalog extends MY_REST_Controller
 
 			$datasets=$this->Repository_model->get_all_repo_studies($repo_id, 1);
 
+			// get_all_repo_studies() returns false when the query fails; count(false) is a fatal error on PHP 8
+			if ($datasets===false){
+				throw new Exception("DB_ERROR");
+			}
+
 			$response=array(
 				'status'=>'success',
 				'total'=>count($datasets),
@@ -1530,7 +1535,8 @@ class Catalog extends MY_REST_Controller
 				}
 				
 				foreach($filters as $fc){
-					if ($fc['title']==$filter_name && $fc['facet_type']=='user'){
+					// facets are listed and looked up by name (the title is the display text)
+					if ($fc['name']==$filter_name && $fc['facet_type']=='user'){
 						$result=array(
 							'type'=>$fc['facet_type'],
 							'title'=>$fc['title'],
