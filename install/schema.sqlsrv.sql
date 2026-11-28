@@ -149,25 +149,6 @@ CREATE TABLE variable_groups (
 
 
 --
--- Table structure for table users_groups
---
-
-CREATE TABLE users_groups (
-  id int NOT NULL IDENTITY(1,1),
-  user_id int DEFAULT NULL,
-  group_id int DEFAULT NULL,
-  PRIMARY KEY (id),
-  --UNIQUE KEY user_group_UNQ (user_id,group_id)
-);
-
-CREATE UNIQUE NONCLUSTERED INDEX IX_users_groups on [dbo].[users_groups](
-	[user_id] ASC,
-	[group_id] ASC
-);
-
-
-
---
 -- Table structure for table survey_relationships
 --
 
@@ -312,25 +293,6 @@ set IDENTITY_INSERT dcformats ON;
 INSERT INTO dcformats (id,title)
 VALUES (1,'Compressed, Generic [application/x-compressed]'),(2,'Compressed, ZIP [application/zip]'),(3,'Data, CSPro [application/x-cspro]'),(4,'Data, dBase [application/dbase]'),(5,'Data, Microsoft Access [application/msaccess]'),(6,'Data, SAS [application/x-sas]'),(7,'Data, SPSS [application/x-spss]'),(8,'Data, Stata [application/x-stata]'),(9,'Document, Generic [text]'),(10,'Document, HTML [text/html]'),(11,'Document, Microsoft Excel [application/msexcel]'),(12,'Document, Microsoft PowerPoint [application/mspowerpoint'),(13,'Document, Microsoft Word [application/msword]'),(14,'Document, PDF [application/pdf]'),(15,'Document, Postscript [application/postscript]'),(16,'Document, Plain [text/plain]'),(17,'Document, WordPerfect [text/wordperfect]'),(18,'Image, GIF [image/gif]'),(19,'Image, JPEG [image/jpeg]'),(20,'Image, PNG [image/png]'),(21,'Image, TIFF [image/tiff]');
 set IDENTITY_INSERT dcformats OFF;
-
-
---
--- Table structure for table group_repo_access
---
-
-CREATE TABLE group_repo_access (
-  id int NOT NULL IDENTITY(1,1),
-  group_id int DEFAULT NULL,
-  repo_id int DEFAULT NULL,
-  PRIMARY KEY (id)
-) ;
-
-CREATE UNIQUE NONCLUSTERED INDEX IX_grp_repo_access on [dbo].[group_repo_access](
-	[group_id] ASC,
-	[repo_id] ASC
-);
-
-
 
 
 --
@@ -734,25 +696,6 @@ CREATE TABLE da_collections (
 
 
 --
--- Table structure for table cache
---
-
-CREATE TABLE cache (
-  id bigint NOT NULL IDENTITY(1,1),
-  uid varchar(100) NOT NULL,
-  data varchar(max),
-  created int DEFAULT NULL,
-  expiry int DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-
-CREATE UNIQUE NONCLUSTERED INDEX IX_cache on [dbo].[cache](
-	[uid] ASC
-);
-
-
---
 -- Table structure for table forms
 --
 CREATE TABLE forms (
@@ -1042,41 +985,6 @@ CREATE UNIQUE NONCLUSTERED INDEX IX_country_alias on [dbo].[country_aliases](
 
 
 --
--- Table structure for table group_permissions
---
-
-CREATE TABLE group_permissions (
-  id int NOT NULL IDENTITY(1,1),
-  group_id int NOT NULL,
-  permission_id int NOT NULL,
-  PRIMARY KEY (id)
---  UNIQUE KEY grp_perms_UNIQUE (group_id,permission_id)
-);
-
-CREATE UNIQUE NONCLUSTERED INDEX IX_grp_perms on [dbo].[group_permissions](
-	[group_id] ASC,
-	[permission_id] ASC 
-);
-
-
-
---
--- Dumping data for table group_permissions
---
-
-set IDENTITY_INSERT group_permissions ON;
-INSERT INTO group_permissions (id,group_id,permission_id)
-VALUES (5,1,2),(6,1,14),(292,3,1),(289,3,2),(301,3,3),(299,3,14),(293,3,41),(295,3,42),(296,3,43),(297,3,44),(291,3,46),(294,3,49),(300,3,61),(290,3,62),(298,3,63),(334,4,2),(339,4,3),(335,4,16),(338,4,61),(336,4,69),(337,4,70),(313,5,3),(312,5,71),(287,9,2),(288,9,63),(227,10,2),(229,10,3),(228,10,45);
-set IDENTITY_INSERT group_permissions OFF;
-
---- permissions for citation manager group
-INSERT INTO group_permissions (group_id, permission_id) VALUES (11, 64)
-INSERT INTO group_permissions (group_id, permission_id) VALUES (11, 65)
-INSERT INTO group_permissions (group_id, permission_id) VALUES (11, 66)
-INSERT INTO group_permissions (group_id, permission_id) VALUES (11, 67)
-INSERT INTO group_permissions (group_id, permission_id) VALUES (11, 68)
-
---
 -- Table structure for table survey_repos
 --
 
@@ -1127,39 +1035,6 @@ INSERT INTO menus (id,url,title,body,published,target,changed,linktype,weight,pi
 (55,'citations','Citations',NULL,1,'0',1281460217,1,2,0),
 (56,'home','Home',NULL,1,'0',1281460217,1,0,0);
 set IDENTITY_INSERT menus OFF;
-
-
-
---
--- Table structure for table groups
---
-
-CREATE TABLE groups (
-  id tinyint NOT NULL IDENTITY(1,1),
-  name varchar(100) NOT NULL,
-  description varchar(255) NOT NULL,
-  group_type varchar(40) DEFAULT NULL,
-  access_type varchar(45) DEFAULT NULL,
-  weight int DEFAULT '0',
-  is_collection_group tinyint DEFAULT '0',
-  PRIMARY KEY (id)
-);
-
-
---
--- Dumping data for table groups
---
-
-set IDENTITY_INSERT groups ON;
-INSERT INTO groups (id,name,description,group_type,access_type,weight,is_collection_group)
-VALUES 
-(1,'admin','It is the site administrator and has access to all site content','admin','unlimited',0,0),
-(2,'user','General user account with no access to site administration','user','none',-99,0),
-(3,'Collection administrators','Users can manage and review studies for collections they are assigned to','admin','limited',0,1),
-(5,'Report viewer','Can only generate/view reports','admin','limited',0,0),
-(11,'Citation manager','has full control over the citations','admin','limited',0,0),
-(12,'Global Licensed Reviewer','This account can review licensed data requests from all collections','admin','limited',0,0);
-set IDENTITY_INSERT groups OFF;
 
 
 
@@ -1236,29 +1111,6 @@ CREATE UNIQUE NONCLUSTERED INDEX IX_tags on [dbo].[tags](
 	[tag] ASC
 );
 
-
-
---
--- Table structure for table permissions
---
-
-CREATE TABLE permissions (
-  id int NOT NULL IDENTITY(1,1),
-  label varchar(45) DEFAULT NULL,
-  description varchar(255) DEFAULT NULL,
-  section varchar(45) DEFAULT NULL,
-  weight int DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-
---
--- Dumping data for table permissions
---
-set IDENTITY_INSERT permissions ON;
-INSERT INTO permissions (id,label,description,section,weight)
-VALUES (1,'Upload DDI file','this is a test description','catalog',3),(2,'View catalog','this is a test description','catalog',0),(3,'Access site administration','this is a test description','site_admin',0),(4,'Access Menus','this is a test description','menu_admin',0),(5,'Add menu page','this is a test description','menu_admin',0),(6,'Edit menu','this is a test description','menu_admin',0),(7,'Add menu link','this is a test description','menu_admin',0),(8,'Sort menu items','this is a test description','menu_admin',0),(9,'Access vocabularies','this is a test description','vocab',0),(10,'Access vocabulary terms','this is a test description','vocab',0),(11,'View user accounts','View list of all user accounts','user_admin',0),(12,'Edit user information','this is a test description','user_admin',0),(14,'Access DDI Browser','this is a test description','ddibrowser',0),(16,'Access site pages','this is a test description','general_site',0),(18,'View citations','this is a test description','general_site',0),(22,'Site backup','this is a test description','site_admin',0),(23,'View licensed request form','this is a test description','general_site',0),(25,'Switch site language','this is a test description','general_site',0),(27,'Translate site','this is a test description','site_admin',0),(30,'Public use files','this is a test description','general_site',0),(40,'Data Deposit','Data Deposit','site_admin',0),(41,'Publish/Unpublish study','Allows publishing study','catalog',3),(42,'Delete Study','delete study','catalog',4),(43,'Export DDI','Export','catalog',5),(44,'Import RDF','Import RDF for study resources','catalog',5),(45,'Manage Repositories','Manage repositories','repositories',9),(46,'Replace DDI','Replace a DDI file','catalog',3),(49,'Edit survey','Edit survey','catalog',4),(61,'Select collection','','repositories',1),(62,'Copy DDI','copy DDI','catalog',0),(63,'Copy studies from other collections','','catalog',6),(64,'View citations','','citation',1),(65,'Edit citation','','citation',2),(66,'Delete citation','Delete a citation','citation',3),(67,'Import citations','','citation',4),(68,'Export citations','Export citations to various formats','citation',5),(69,'View licensed requests','View list of licensed data requests','Licensed requests',0),(70,'Edit request','Edit a licensed data request','Licensed requests',1),(71,'Reports','View and generate admin reports','reports',0);
-set IDENTITY_INSERT permissions OFF;
 
 
 --
@@ -1346,43 +1198,6 @@ set IDENTITY_INSERT countries ON;
 INSERT INTO countries (countryid,name,iso)
 VALUES (1,'Afghanistan','AFG'),(2,'Albania','ALB'),(3,'Antartica','ATA'),(4,'Algeria','DZA'),(5,'American Samoa','ASM'),(6,'Andorra','AND'),(7,'Angola','AGO'),(8,'Antigua and Barbuda','ATG'),(9,'Azerbaijan','AZE'),(10,'Argentina','ARG'),(11,'Australia','AUS'),(12,'Austria','AUT'),(13,'Bahamas','BHS'),(14,'Bahrain','BHR'),(15,'Bangladesh','BGD'),(16,'Armenia','ARM'),(17,'Barbados','BRB'),(18,'Belgium','BEL'),(19,'Bermuda','BMU'),(20,'Bhutan','BTN'),(21,'Bolivia','BOL'),(22,'Bosnia-Herzegovina','BIH'),(23,'Botswana','BWA'),(24,'Bouvet Island','BVT'),(25,'Brazil','BRA'),(26,'Belize','BLZ'),(27,'British Indian Ocean Territory','IOT'),(28,'Solomon Islands','SLB'),(29,'Virgin Isld. (British)','VGB'),(30,'Brunei','BRN'),(31,'Bulgaria','BGR'),(32,'Myanmar','MMR'),(33,'Burundi','BDI'),(34,'Belarus','BLR'),(35,'Cambodia','KHM'),(36,'Cameroon','CMR'),(37,'Canada','CAN'),(38,'Cape Verde','CPV'),(39,'Cayman Islands','CYM'),(40,'Central African Republic','CAF'),(41,'Sri Lanka','LKA'),(42,'Chad','TCD'),(43,'Chile','CHL'),(44,'China','CHN'),(45,'Taiwan','TWN'),(46,'Christmas Island','CXR'),(47,'Cocos Isld.','CCK'),(48,'Colombia','COL'),(49,'Comoros','COM'),(50,'Mayotte','MYT'),(51,'Congo, Rep.','COG'),(52,'Congo, Dem. Rep.','COD'),(53,'Cook Island','COK'),(54,'Costa Rica','CRI'),(55,'Croatia','HRV'),(56,'Cuba','CUB'),(57,'Cyprus','CYP'),(58,'Czech Republic','CZE'),(59,'Benin','BEN'),(60,'Denmark','DNK'),(61,'Dominica','DMA'),(62,'Dominican Republic','DOM'),(63,'Ecuador','ECU'),(64,'El Salvador','SLV'),(65,'Equatorial Guinea','GNQ'),(66,'Ethiopia','ETH'),(67,'Eritrea','ERI'),(68,'Estonia','EST'),(69,'Faeroe Isld.','FRO'),(70,'Falkland Isld.','FLK'),(71,'S. Georgia & S. Sandwich Isld.','SGS'),(72,'Fiji','FJI'),(73,'Finland','FIN'),(74,'France, Metrop.','FXX'),(75,'France','FRA'),(76,'French Guiana','GUF'),(77,'French Polynesia','PYF'),(78,'French S.T.','ATF'),(79,'Djibouti','DJI'),(80,'Gabon','GAB'),(81,'Georgia','GEO'),(82,'Gambia','GMB'),(83,'West Bank and Gaza','PSE'),(84,'Germany','DEU'),(85,'Ghana','GHA'),(86,'Gibraltar','GIB'),(87,'Kiribati','KIR'),(88,'Greece','GRC'),(89,'Greenland','GRL'),(90,'Grenada','GRD'),(91,'Guadeloupe','GLP'),(92,'Guam','GUM'),(93,'Guatemala','GTM'),(94,'Guinea','GIN'),(95,'Guyana','GUY'),(96,'Haiti','HTI'),(97,'Heard / McDonald Isld','HMD'),(98,'Holy See','VAT'),(99,'Honduras','HND'),(100,'Hungary','HUN'),(101,'Iceland','ISL'),(102,'India','IND'),(103,'Indonesia','IDN'),(104,'Iran, Islamic Rep.','IRN'),(105,'Iraq','IRQ'),(106,'Ireland','IRL'),(107,'Israel','ISR'),(108,'Italy','ITA'),(109,'Cote d''Ivoire','CIV'),(110,'Jamaica','JAM'),(111,'Japan','JPN'),(112,'Kazakhstan','KAZ'),(113,'Jordan','JOR'),(114,'Kenya','KEN'),(115,'Korea, Dem. Rep.','PRK'),(116,'Korea, Rep.','KOR'),(117,'Kuwait','KWT'),(118,'Kyrgyz Republic','KGZ'),(119,'Lao PDR','LAO'),(120,'Lebanon','LBN'),(121,'Lesotho','LSO'),(122,'Latvia','LVA'),(123,'Liberia','LBR'),(124,'Libya','LBY'),(125,'Liechtenstein','LIE'),(126,'Lithuania','LTU'),(127,'Luxembourg','LUX'),(128,'Macao','MAC'),(129,'Madagascar','MDG'),(130,'Malawi','MWI'),(131,'Malaysia','MYS'),(132,'Maldives','MDV'),(133,'Mali','MLI'),(134,'Malta','MLT'),(135,'Martinique','MTQ'),(136,'Mauritania','MRT'),(137,'Mauritius','MUS'),(138,'Mexico','MEX'),(139,'Monaco','MCO'),(140,'Mongolia','MNG'),(141,'Moldova','MDA'),(142,'Montserrat','MSR'),(143,'Morocco','MAR'),(144,'Mozambique','MOZ'),(145,'Oman','OMN'),(146,'Namibia','NAM'),(147,'Nauru','NRU'),(148,'Nepal','NPL'),(149,'Netherlands','NLD'),(150,'Neth.Antilles','ANT'),(151,'Aruba','ABW'),(152,'New Caledonia','NCL'),(153,'Vanuatu','VUT'),(154,'New Zealand','NZL'),(155,'Nicaragua','NIC'),(156,'Niger','NER'),(157,'Nigeria','NGA'),(158,'Niue','NIU'),(159,'Norfolk Isld.','NFK'),(160,'Norway','NOR'),(161,'N. Mariana Isld.','MNP'),(162,'US minor outlying Islands','UMI'),(163,'Micronesia','FSM'),(164,'Marshall Isld.','MHL'),(165,'Palau','PLW'),(166,'Pakistan','PAK'),(167,'Panama','PAN'),(168,'Papua New Guinea','PNG'),(169,'Paraguay','PRY'),(170,'Peru','PER'),(171,'Philippines','PHL'),(172,'Pitcairn Island','PCN'),(173,'Poland','POL'),(174,'Portugal','PRT'),(175,'Guinea Bissau','GNB'),(176,'Timor-Leste','TLS'),(177,'Puerto Rico','PRI'),(178,'Qatar','QAT'),(179,'Romania','ROM'),(180,'Russian Federation','RUS'),(181,'Rwanda','RWA'),(182,'St. Helena','SHN'),(183,'St.Kitts and Nevis','KNA'),(184,'Anguilla','AIA'),(185,'St. Lucia','LCA'),(186,'St. Pierre and Miquelon','SPM'),(187,'St. Vincent and Grenadines','VCT'),(188,'San Marino','SMR'),(189,'São Tomé and Príncipe','STP'),(190,'Saudi Arabia','SAU'),(191,'Senegal','SEN'),(192,'Seychelles','SYC'),(193,'Sierra Leone','SLE'),(194,'Singapore','SGP'),(195,'Slovak Republic','SVK'),(196,'Viet Nam','VNM'),(197,'Slovenia','SVN'),(198,'Somalia','SOM'),(199,'South Africa','ZAF'),(200,'Zimbabwe','ZWE'),(201,'Spain','ESP'),(202,'West. Sahara','ESH'),(203,'Sudan','SDN'),(204,'Suriname','SUR'),(205,'Svalbard and Jan Mayen Islands','SJM'),(206,'Swaziland','SWZ'),(207,'Sweden','SWE'),(208,'Switzerland','CHE'),(209,'Syrian Arab Republic','SYR'),(210,'Tajikistan','TJK'),(211,'Thailand','THA'),(212,'Togo','TGO'),(213,'Tokelau','TKL'),(214,'Tonga','TON'),(215,'Trinidad and Tobago','TTO'),(216,'United Arab Emirates','ARE'),(217,'Tunisia','TUN'),(218,'Turkey','TUR'),(219,'Turkmenistan','TKM'),(220,'Turks and Caicos Islands','TCA'),(221,'Tuvalu','TUV'),(222,'Uganda','UGA'),(223,'Ukraine','UKR'),(224,'Macedonia, FYR','MKD'),(225,'Egypt, Arab Rep.','EGY'),(226,'United Kingdom','GBR'),(227,'Tanzania','TZA'),(228,'United States','USA'),(229,'Virgin Islands, U.S.','VIR'),(230,'Burkina Faso','BFA'),(231,'Uruguay','URY'),(232,'Uzbekistan','UZB'),(233,'Venezuela, RB','VEN'),(234,'Wallis and Futuna','WLF'),(235,'Samoa','WSM'),(236,'Yemen','YEM'),(237,'Serbia and Montenegro','SCG'),(238,'Zambia','ZMB'),(239,'Westbank and Gaza','WBG'),(240,'Jerusalem','JER');
 set IDENTITY_INSERT countries OFF;
-
---
--- Table structure for table repo_perms_groups
---
-
-CREATE TABLE repo_perms_groups (
-  repo_pg_id int NOT NULL IDENTITY(1,1),
-  title varchar(45) DEFAULT NULL,
-  description varchar(255) DEFAULT NULL,
-  weight int DEFAULT '0',
-  PRIMARY KEY (repo_pg_id)
-);
-
-
---
--- Dumping data for table repo_perms_groups
---
-
-set IDENTITY_INSERT repo_perms_groups ON;
-INSERT INTO repo_perms_groups(repo_pg_id,title,[description],[weight]) 
-VALUES (1,'Manage studies (full access)','Full control over the studies including adding, updating, publishing, copying from other collections, etc.',0),(2,'Manage studies (limited access)','All access except can''t publish or unpublish studies',1),(3,'Manage licensed requests','Allows user to view and process licensed data requests for the collection',2),(4,'Reviewer','Allows user to review studies from the front-end regardless of study publish/unpublish status',3);
-set IDENTITY_INSERT repo_perms_groups OFF;
-
-
---
--- Table structure for table user_repo_permissions
---
-
-CREATE TABLE user_repo_permissions (
-  id int NOT NULL IDENTITY(1,1),
-  user_id int DEFAULT NULL,
-  repo_id int DEFAULT NULL,
-  repo_pg_id int DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-
 
 --
 -- Table structure for table lic_file_downloads
