@@ -1014,19 +1014,6 @@ class Repository_model extends CI_Model {
 		);
 	}
 	
-	/**
-	*
-	* Return array of all roles names for collections
-	**/
-	function get_repo_permission_groups()
-	{
-		$this->db->select('*');
-		$this->db->order_by('weight');
-		$output=$this->db->get('repo_perms_groups')->result_array();
-		
-		return $output;
-	
-	}
 
 
 	/**

@@ -466,53 +466,6 @@ class Search_helper_model extends CI_Model {
 	}
 	
 	
-	/**
-	* Returns a list of countries filtered by topics with min and max year
-	*
-	*/	
-	function filter_by_collections($topic_array,$min_year=0,$max_year=0)
-	{
-		$topics=implode(",", $topic_array);
-		
-		$output=NULL;
-		
-		if ($min_year>0 and $max_year >0)
-		{
-			//get list of filtered countries
-			$sql=sprintf('select nation from terms
-				  inner join survey_collections on terms.tid= survey_collections.tid
-				  inner join surveys on surveys.id =survey_collections.sid
-				  inner join survey_years on surveys.id=survey_years.sid
-				  where terms.tid in (%s)
-  		        	and ((data_coll_year between %d and %d) or (data_coll_year=0) )
-				  group by nation',$topics,$min_year,$max_year);
-		}
-		else
-		{
-			//get list of filtered countries
-			$sql=sprintf('select nation from terms
-				  inner join survey_collections on terms.tid= survey_collections.tid
-				  inner join surveys on surveys.id =survey_collections.sid
-				  where terms.tid in (%s)
-				  group by nation',$topics);		
-		}
-		
-		//echo $sql;
-		$countries=$this->db->query($sql)->result_array();
-		
-		if ($countries)
-		{
-			foreach($countries as $country)
-			{
-				$output['countries'][]=$country['nation'];
-			}			
-		}
-		
-		$output['min_year']=0;
-		$output['max_year']=0;
-
-		return $output;		
-	}	
 	
 	/**
 	 * 

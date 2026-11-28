@@ -43,7 +43,6 @@ class MY_Controller extends CI_Controller
 		//switch language
 		$this->_switch_language();
 		$this->lang->load("general");
-		$this->load->model('Permissions_model');
 			
 		$this->load->library(array('site_configurations','session','ion_auth','form_validation','acl_manager','CSP_Library'));	
 		$this->is_admin=$is_admin;

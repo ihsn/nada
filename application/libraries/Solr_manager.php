@@ -29,7 +29,6 @@ class Solr_manager {
         $this->ci->config->load('solr');
         
         // Load required models
-        $this->ci->load->model('solr_delta_updates_model');
         $this->ci->load->model("Dataset_model");
         $this->ci->load->model("catalog_model");
         $this->ci->load->helper('array');
@@ -788,31 +787,6 @@ class Solr_manager {
         unset($client);
         return $result->getStatus();		
     }
-
-
-    /**
-     * Handle database update events
-     * @param array $options Update options
-     */
-    function handle_database_update($options)
-    {
-        if (!isset($options['table']) &&
-                !isset($options['action']) &&
-                !isset($options['id'])
-            )
-        {
-                throw exception("DB_UPDATE_HANDER ERROR: options are not set properly");
-        }                        
-
-        $table=$options['table'];
-        $delta_op=$options['action'];
-        $obj_id=$options['id'];
-        $is_processed=1;//to mark this is already passed to SOLR index
-
-        $this->ci->solr_delta_updates_model->apply_updates($table, $delta_op, $obj_id, $is_processed);
-        $this->process_delta_update($table, $delta_op, $obj_id);
-    }
-
 
 
         /**

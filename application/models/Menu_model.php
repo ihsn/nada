@@ -468,53 +468,6 @@ class Menu_model extends CI_Model {
 		}
 	}
 
-	/**
-	*
-	* Returns an array of all active blocks for a given page
-	*
-	**/
-	function get_blocks($url)
-	{
-		$this->db->select("*");
-		$this->db->where('published', 1); 
-		$this->db->order_by('region', 'ASC'); 
-		$this->db->order_by('weight', 'ASC'); 		
-		
-		$query=$this->db->get('blocks');
-		
-		//echo $this->db->last_query();
-		if($query)
-		{
-			$rows=$query->result_array();
-			$result=array();	
-			foreach($rows as $row)
-			{
-				//check if block to be displayed for the current url
-				$show=$this->check_block_array($row['pages'],$url);
-				
-				if ($show==TRUE)
-				{
-					$result[$row['region']][]=$row;
-				/*
-					if (isset($result[$row['region']]))
-					{
-						$result[$row['region']].=$row['body'];
-					}
-					else
-					{
-						$result[$row['region']]=$row['body'];
-					}	
-				*/	
-				}
-			}
-			return $result;
-		}
-		else
-		{
-			return FALSE;
-		}
-	
-	}
 
 	/**
 	*

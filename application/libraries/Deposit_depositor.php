@@ -611,7 +611,7 @@ class Deposit_depositor
 	}
 
 	/**
-	 * Staff delete. ACL is enforced by the API. Logs sitelogs + audit_logs.
+	 * Staff delete. ACL is enforced by the API. Logged in sitelogs.
 	 *
 	 * @param array<int, int|string> $ids
 	 * @return array{status: string, message: string, result: array}
@@ -632,8 +632,6 @@ class Deposit_depositor
 		if (!isset($this->ci->db_logger)) {
 			$this->ci->load->library('db_logger');
 		}
-		$this->ci->load->model('Audit_log_model');
-
 		$deleted = array();
 		$missing = array();
 		foreach ($clean as $id) {
@@ -651,25 +649,6 @@ class Deposit_depositor
 				$who.' deleted project '.$id.' - '.$title,
 				'delete'
 			);
-
-			if ($this->ci->db->table_exists('audit_logs')) {
-				try {
-					$this->ci->Audit_log_model->insert(array(
-						'log_type'   => 'delete',
-						'category'   => 'data-deposit',
-						'username'   => $who,
-						'user_id'    => $actor_id !== null && $actor_id !== '' ? (int) $actor_id : null,
-						'severity'   => 'info',
-						'ip_address' => $this->ci->input->ip_address(),
-						'details'    => array(
-							'project_id' => $id,
-							'title'      => $title,
-						),
-					));
-				} catch (Exception $e) {
-					log_message('error', 'audit_logs insert failed for data-deposit delete: '.$e->getMessage());
-				}
-			}
 
 			$this->ci->DD_project_model->delete($id);
 			$deleted[] = array(
