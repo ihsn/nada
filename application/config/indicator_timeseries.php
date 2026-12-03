@@ -25,6 +25,9 @@ $config['indicator_timeseries_max_page_size']       = 500;
 /** Max Mongo observation rows scanned for GET …/chart (server-side chart aggregation). */
 $config['indicator_timeseries_chart_max_raw_rows'] = 5000;
 
+/** Max observation rows in a pivot-table export (HTML/XLSX); the export says so when the selection has more. */
+$config['indicator_timeseries_export_max_rows'] = 10000;
+
 /*
 |--------------------------------------------------------------------------
 | CSV import → study folder + resources row

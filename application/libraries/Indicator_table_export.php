@@ -29,7 +29,7 @@ class Indicator_table_export {
 	 * @param  string $tp_comp    Actual DSD component name for time_period.
 	 * @param  string $time_order 'asc' or 'desc'.
 	 * @param  array  $label_map  [ dim_key => [ code => label ] ].
-	 * @param  array  $options    [ 'title' => ..., 'dataset_title' => ... ]
+	 * @param  array  $options    [ 'title' => ..., 'dataset_title' => ..., 'study_notes' => ..., 'truncated_at' => int|null ]
 	 * @return string
 	 */
 	public function build_html(
@@ -58,7 +58,8 @@ class Indicator_table_export {
 			$pivot['show_row_labels'],
 			$title,
 			$dataset_title,
-			$notes
+			$notes,
+			$this->_truncation_message($options)
 		);
 	}
 
@@ -71,7 +72,7 @@ class Indicator_table_export {
 	 * @param  string $tp_comp
 	 * @param  string $time_order
 	 * @param  array  $label_map
-	 * @param  array  $options    [ 'dataset_title' => ... ]
+	 * @param  array  $options    [ 'dataset_title' => ..., 'study_notes' => ..., 'truncated_at' => int|null ]
 	 * @return string  Raw XLSX bytes.
 	 */
 	public function build_xlsx(
@@ -98,7 +99,8 @@ class Indicator_table_export {
 			$pivot['body_sections'],
 			$pivot['show_row_labels'],
 			$dataset_title,
-			$notes
+			$notes,
+			$this->_truncation_message($options)
 		);
 	}
 
@@ -135,11 +137,20 @@ class Indicator_table_export {
 			$components,
 			$query
 		);
+		$max_rows = (int) $CI->config->item('indicator_timeseries_export_max_rows');
+		if ($max_rows < 1) {
+			$max_rows = 10000;
+		}
+		// One row past the cap tells whether the cap cut the data.
 		$rows = $CI->Timeseries_mongo_model->find_observations($ctx['dsd_id'], $filter, [
-			'limit' => 10000,
+			'limit' => $max_rows + 1,
 			'skip'  => 0,
 			'sort'  => ['_ts_year' => 1, '_ts_period_start' => 1],
 		]);
+		$truncated = count($rows) > $max_rows;
+		if ($truncated) {
+			$rows = array_slice($rows, 0, $max_rows);
+		}
 
 		$obs = [];
 		foreach ($rows as $doc) {
@@ -168,6 +179,7 @@ class Indicator_table_export {
 		$CI->load->model('Dataset_model');
 		$options = [
 			'dataset_title' => (string) $dataset_title,
+			'truncated_at'  => $truncated ? $max_rows : null,
 			'study_notes'   => Indicator_data_notes::notes_from_metadata($CI->Dataset_model->get_metadata((int) $sid)),
 		];
 		$safe_idno = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) $idno);
@@ -186,6 +198,22 @@ class Indicator_table_export {
 			$maps['label_map'], $maps['sort_map'], $options
 		);
 		$this->_stream_download($html, $safe_idno . '_table.html', 'text/html; charset=UTF-8');
+	}
+
+	/**
+	 * Warning for an export cut at the row cap ('' when complete).
+	 *
+	 * @param array $options build_html/build_xlsx options (truncated_at)
+	 * @return string
+	 */
+	private function _truncation_message(array $options)
+	{
+		if (empty($options['truncated_at'])) {
+			return '';
+		}
+		return 'This table is incomplete: the selection has more than ' . number_format((int) $options['truncated_at'])
+			. ' observations, and only the first ' . number_format((int) $options['truncated_at'])
+			. ' (earliest periods first) are included. Narrow the selection to export the rest.';
 	}
 
 	/**
@@ -733,7 +761,7 @@ class Indicator_table_export {
 		return htmlspecialchars((string) $str, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 
-	private function _render_html(array $header_rows, array $leaf_columns, array $body_sections, $show_row_labels, $title, $dataset_title, array $notes = [])
+	private function _render_html(array $header_rows, array $leaf_columns, array $body_sections, $show_row_labels, $title, $dataset_title, array $notes = [], $warning = '')
 	{
 		$corner_rowspan = count($header_rows);
 		$col_count      = count($leaf_columns);
@@ -756,6 +784,9 @@ class Indicator_table_export {
 		}
 		if ($title && $title !== $dataset_title) {
 			echo '<h2 class="export-subtitle">' . $this->_h($title) . '</h2>' . "\n";
+		}
+		if ($warning !== '') {
+			echo '<p class="export-warning" role="alert">' . $this->_h($warning) . '</p>' . "\n";
 		}
 
 		echo '<div class="export-table-wrap">' . "\n";
@@ -847,6 +878,7 @@ class Indicator_table_export {
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:13px;color:#212121;margin:16px;background:#fff}
 .export-title{font-size:18px;font-weight:600;margin:0 0 4px}
 .export-subtitle{font-size:14px;font-weight:400;color:#555;margin:0 0 16px}
+.export-warning{margin:0 0 12px;padding:8px 12px;max-width:960px;border-left:4px solid #e65100;background:#fff3e0;color:#5d2a00}
 .export-table-wrap{overflow-x:auto}
 .export-table__marker{font-size:0.7em;margin-left:2px;color:#1565c0}
 .export-notes{margin-top:16px;max-width:960px}
@@ -873,7 +905,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 
 	// ── Private: XLSX renderer ────────────────────────────────────────────────
 
-	private function _render_xlsx(array $header_rows, array $leaf_columns, array $body_sections, $show_row_labels, $dataset_title, array $notes = [])
+	private function _render_xlsx(array $header_rows, array $leaf_columns, array $body_sections, $show_row_labels, $dataset_title, array $notes = [], $warning = '')
 	{
 		require_once APPPATH . '../modules/fast-excel-writer/vendor/autoload.php';
 
@@ -1002,6 +1034,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 				}
 				$body_row++;
 			}
+		}
+
+		// Incomplete export: say so right below the table (the header rows are frozen, so not above it).
+		if ($warning !== '') {
+			$sheet->writeRow([]);
+			$sheet->writeRow([$warning], ['font' => ['style' => 'bold', 'color' => '#B71C1C'], 'fill' => '#FFF3E0']);
 		}
 
 		// ── Column widths ─────────────────────────────────────────────────────
