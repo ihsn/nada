@@ -155,12 +155,17 @@ class Timeseries_public extends MY_REST_Controller {
 				$query
 			);
 			$maxRaw = $this->_query_chart_raw_limit();
+			// One row past the cap tells whether the cap cut the data.
 			$rows   = $this->Timeseries_mongo_model->find_observations($ctx['dsd_id'], $filter, [
-				'limit' => $maxRaw,
+				'limit' => $maxRaw + 1,
 				'skip'  => 0,
 				'sort'  => ['_ts_year' => 1, '_ts_period_start' => 1],
 			]);
-			$list = $this->_bson_list_to_array($rows);
+			$list      = $this->_bson_list_to_array($rows);
+			$truncated = count($list) > $maxRaw;
+			if ($truncated) {
+				$list = array_slice($list, 0, $maxRaw);
+			}
 			$obs  = [];
 			foreach ($list as $row) {
 				$arr   = is_array($row) ? $row : [];
@@ -175,7 +180,6 @@ class Timeseries_public extends MY_REST_Controller {
 			$tb_min      = array_key_exists('min', $time_bounds) ? $time_bounds['min'] : null;
 			$tb_max      = array_key_exists('max', $time_bounds) ? $time_bounds['max'] : null;
 			$scanned     = count($obs);
-			$truncated   = $scanned > $maxRaw;
 
 			// Note text for the notes used by these records, and table notes (shown under every view).
 			$study_notes   = Indicator_data_notes::notes_from_metadata($this->Dataset_model->get_metadata((int) $ctx['sid']));
