@@ -217,7 +217,8 @@
                       <ol v-if="chartModel.notes.length" class="chart-notes__items">
                         <li v-for="n in chartModel.notes" :key="n.number" :value="n.number">
                           <v-icon v-if="n.flag" size="x-small" :color="n.flag.color" class="chart-notes__flag">{{ n.flag.icon }}</v-icon>
-                          <span v-if="n.typeLabel" class="chart-notes__type">{{ n.typeLabel }}:</span>
+                          <span v-if="n.typeLabel" class="chart-notes__type">{{ n.typeLabel }}</span>
+                          <span v-if="n.where" class="chart-notes__where">{{ n.typeLabel ? '(' + n.where + ')' : n.where }}</span><span v-if="n.typeLabel || n.where" class="chart-notes__sep">:</span>
                           <span v-if="!n.missing">{{ n.text }}</span>
                           <span v-else class="text-medium-emphasis">{{ CHART_NOTE_MISSING_TEXT }}</span>
                         </li>
@@ -384,6 +385,7 @@ import {
   categoryFlag,
   cellNoteIds,
   createNoteNumbering,
+  describeNotePoints,
   formatMarkers,
   noteFlag,
   noteLines,
@@ -1660,19 +1662,26 @@ function attachChartNotes(model) {
     ds.noteMarkers = (ds.noteIds || []).map(() => []);
     ds.noteFlags = (ds.noteIds || []).map(() => null);
   }
+  /** note id => plotted points it is marked on: [{ dsIndex, index }] */
+  const pointsById = new Map();
   for (let i = 0; i < len; i++) {
-    for (const ds of model.datasets) {
+    model.datasets.forEach((ds, dsIndex) => {
       const ids = ds.noteIds && ds.noteIds[i];
       const point = ds.data ? ds.data[i] : null;
-      if (point == null) continue; // no value plotted here
+      if (point == null || (typeof point === 'object' && point.y == null)) return; // no value plotted here
       if (ids && ids.length) {
         ds.noteMarkers[i] = numbering.markers(ids);
         ds.noteFlags[i] = categoryFlag(ids, dictionary);
+        for (const id of ids) {
+          if (!pointsById.has(id)) pointsById.set(id, []);
+          pointsById.get(id).push({ dsIndex, index: i });
+        }
       }
-    }
+    });
   }
   applyChartFlags(model.datasets, model.type === 'column' || model.type === 'hbar');
-  return { ...model, notes: numbering.list() };
+  const notes = numbering.list().map((n) => ({ ...n, where: describeNotePoints(model, pointsById.get(n.id) || []) }));
+  return { ...model, notes };
 }
 
 const chartNoteKey = (sid, t) => `${sid}\u0000${t}`;
@@ -1825,7 +1834,8 @@ function chartNoteTextLines(model) {
   const typed = (label, text) => (label ? `${label}: ${text}` : text);
   const lines = chartUnmarkedNotes.value.map((tn) => typed(noteTypeLabel(tn), String(tn.note)));
   for (const n of model.notes || []) {
-    lines.push(`${n.number}. ${typed(n.typeLabel, n.missing ? CHART_NOTE_MISSING_TEXT : n.text)}`);
+    const label = [n.typeLabel, n.where ? (n.typeLabel ? `(${n.where})` : n.where) : ''].filter(Boolean).join(' ');
+    lines.push(`${n.number}. ${typed(label, n.missing ? CHART_NOTE_MISSING_TEXT : n.text)}`);
   }
   return lines;
 }
@@ -2083,6 +2093,7 @@ async function renderOrUpdateChart() {
           backgroundColor: T.tooltipBg,
           titleColor: T.tooltipText,
           bodyColor: T.tooltipText,
+          footerColor: T.tooltipText,
           borderColor: T.tooltipBorder,
           borderWidth: 0.5,
           padding: 12,
@@ -3042,10 +3053,22 @@ onMounted(() => {
 
 .chart-notes__type {
   font-weight: 600;
-  margin-right: 2px;
+}
+
+/* Where a numbered note is marked: its periods (and series when several are plotted). */
+.chart-notes__where {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.chart-notes__sep {
+  margin-right: 0.3em;
 }
 
 .chart-notes__table-note {
+  /* Same size as the numbered notes: the theme's global p rule sets a larger font, line height and padding. */
+  font-size: inherit;
+  line-height: inherit;
+  padding: 0;
   margin: 0 0 0.5rem;
 }
 

@@ -25,7 +25,7 @@
         variant="outlined"
       />
       <div v-if="componentDisplayRole === 'footnote'" style="margin-top: 8px" class="text-caption text-medium-emphasis">
-        Display as: <strong>Footnote</strong>. Cells hold note IDs (several separated by ';'); the note text is in the study's data notes. Set in the Metadata Editor.
+        Display as: <strong>Footnote</strong>. Cells hold note IDs (several separated by ';'). The note text is published from the Metadata Editor and listed on each study's Timeseries data › Notes tab.
       </div>
       <div style="margin-top: 16px" class="text-caption text-medium-emphasis mb-1">Data type</div>
       <v-select

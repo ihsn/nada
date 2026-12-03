@@ -169,3 +169,98 @@ export function applyPivotNotes(model, dictionary) {
   }));
   return { model: { ...model, bodySections }, notes: numbering.list() };
 }
+
+/** Most separate periods or series named in a note's "where" before it is summarized. */
+const NOTE_WHERE_MAX_ITEMS = 4;
+
+/** Position of a period on its own calendar (years, half-years, quarters, months), or null for other formats. */
+function periodOrdinal(t) {
+  const s = String(t).trim().toUpperCase();
+  let m;
+  if ((m = /^(\d{4})$/.exec(s))) return { freq: 'A', n: Number(m[1]) };
+  if ((m = /^(\d{4})-?S([12])$/.exec(s))) return { freq: 'S', n: Number(m[1]) * 2 + Number(m[2]) };
+  if ((m = /^(\d{4})-?Q([1-4])$/.exec(s))) return { freq: 'Q', n: Number(m[1]) * 4 + Number(m[2]) };
+  if ((m = /^(\d{4})-?M?(\d{2})$/.exec(s))) return { freq: 'M', n: Number(m[1]) * 12 + Number(m[2]) };
+  return null;
+}
+
+/**
+ * Whether period b directly follows period a: by the calendar when both are years, half-years, quarters or
+ * months of the same frequency (so 1990 and 1995 never join, even when nothing lies between them on the axis),
+ * else by their positions on the axis.
+ */
+function periodsAdjacent(a, b, posA, posB) {
+  const pa = periodOrdinal(a);
+  const pb = periodOrdinal(b);
+  if (pa && pb && pa.freq === pb.freq) return pb.n === pa.n + 1;
+  return posA >= 0 && posB === posA + 1;
+}
+
+/**
+ * Where a numbered chart note is marked in a view, from its plotted points: e.g. "2018–2020",
+ * "Australia: 2019; Victoria: 2015–2016" or, on a single-period bar chart, "Australia, Victoria".
+ * Leaves out what the view fixes: series names when one series is plotted, the period on a single-period chart.
+ *
+ * @param {{ singlePeriod?: boolean, labels: string[], datasets: Array<{ label?: string, data: Array }> }} model
+ *   Chart.js model: labels are periods (or bar categories when singlePeriod); data items are numbers or
+ *   { x, y, t } points (t = period)
+ * @param {Array<{ dsIndex: number, index: number }>} points plotted points the note is marked on
+ * @returns {string}
+ */
+export function describeNotePoints(model, points) {
+  if (!points || !points.length) return '';
+  const datasets = model.datasets || [];
+  const labels = model.labels || [];
+  const many = (count, noun, items) => (count <= NOTE_WHERE_MAX_ITEMS ? items.join(', ') : `${count} ${noun}`);
+
+  if (model.singlePeriod) {
+    const names = [];
+    for (const p of points) {
+      const cat = String(labels[p.index] ?? '');
+      const grp = datasets.length > 1 ? String(datasets[p.dsIndex]?.label ?? '') : '';
+      const name = [cat, grp].filter(Boolean).join(' · ');
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return many(names.length, 'values', names);
+  }
+
+  const periodOf = (p) => {
+    const point = datasets[p.dsIndex]?.data?.[p.index];
+    return point && typeof point === 'object' && point.t != null ? String(point.t) : String(labels[p.index] ?? '');
+  };
+  const bySeries = new Map();
+  for (const p of points) {
+    const t = periodOf(p);
+    if (!bySeries.has(p.dsIndex)) bySeries.set(p.dsIndex, new Map());
+    bySeries.get(p.dsIndex).set(labels.indexOf(t), t);
+  }
+  const periodText = (byPos) => {
+    const sorted = [...byPos.entries()].sort((a, b) => a[0] - b[0]);
+    const ranges = [];
+    for (const [pos, t] of sorted) {
+      const last = ranges[ranges.length - 1];
+      if (last && periodsAdjacent(last.end, t, last.endPos, pos)) {
+        last.end = t;
+        last.endPos = pos;
+      } else {
+        ranges.push({ start: t, end: t, endPos: pos });
+      }
+    }
+    if (ranges.length > NOTE_WHERE_MAX_ITEMS) {
+      return `${sorted.length} periods between ${sorted[0][1]} and ${sorted[sorted.length - 1][1]}`;
+    }
+    return ranges.map((r) => (r.start === r.end ? r.start : `${r.start}–${r.end}`)).join(', ');
+  };
+
+  if (datasets.length <= 1) return periodText(bySeries.values().next().value);
+
+  const parts = [...bySeries.entries()].map(([dsIndex, byPos]) => ({
+    series: String(datasets[dsIndex]?.label ?? ''),
+    periods: periodText(byPos),
+  }));
+  if (parts.every((x) => x.periods === parts[0].periods)) {
+    return `${many(parts.length, 'series', parts.map((x) => x.series))}: ${parts[0].periods}`;
+  }
+  if (parts.length > NOTE_WHERE_MAX_ITEMS) return `${parts.length} series`;
+  return parts.map((x) => `${x.series}: ${x.periods}`).join('; ');
+}

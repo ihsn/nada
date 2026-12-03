@@ -1000,6 +1000,10 @@ onUnmounted(() => {
 }
 
 .indicator-notes__table-note {
+  /* Same size as the numbered notes: the theme's global p rule sets a larger font, line height and padding. */
+  font-size: inherit;
+  line-height: inherit;
+  padding: 0;
   margin: 0 0 0.625rem;
 }
 

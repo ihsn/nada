@@ -64,13 +64,11 @@
               ]"
             >
               <span v-if="cellMarkers(row, col.key).length" class="indicator-pivot-table__noted">
-                <v-icon
+                {{ row.cells[col.key] }}<sup class="indicator-pivot-table__marker"><span
                   v-if="cellFlag(row, col.key)"
-                  size="x-small"
-                  :color="cellFlag(row, col.key).color"
-                  :aria-label="cellFlag(row, col.key).label"
                   class="indicator-pivot-table__flag"
-                >{{ cellFlag(row, col.key).icon }}</v-icon>{{ row.cells[col.key] }}<sup class="indicator-pivot-table__marker">{{ cellMarkers(row, col.key).join(',') }}</sup>
+                  :style="{ color: cellFlag(row, col.key).color }"
+                ><span aria-hidden="true">&#9670;</span><span class="d-sr-only">{{ cellFlag(row, col.key).label }}</span></span>{{ cellMarkers(row, col.key).join(',') }}</sup>
                 <v-tooltip activator="parent" location="bottom" max-width="420">
                   <div v-if="cellFlag(row, col.key)" class="font-weight-bold">{{ cellFlag(row, col.key).label }}</div>
                   <div v-for="line in noteLines(cellMarkers(row, col.key), notes, missingNoteText)" :key="line">{{ line }}</div>
@@ -225,17 +223,13 @@ function sectionIndent(depth) {
 
 .indicator-pivot-table__noted {
   cursor: help;
+  white-space: nowrap;
   border-bottom: 1px dotted rgba(var(--v-theme-on-surface), 0.4);
 }
 
+/* Category flag (e.g. Anomaly ◆) at the start of the note superscript. */
 .indicator-pivot-table__flag {
-  margin-right: 2px;
-  vertical-align: baseline;
-}
-
-/* Flagged values (note category Anomaly): tinted so it reads in light and dark themes. */
-.indicator-pivot-table__cell--flag-anomaly {
-  background-color: rgba(230, 81, 0, 0.14);
+  margin-right: 1px;
 }
 
 .indicator-pivot-table__marker {
@@ -254,6 +248,16 @@ function sectionIndent(depth) {
   border-bottom: 1px solid rgba(var(--v-border-color), calc(var(--v-border-opacity) * 0.6));
   font-variant-numeric: tabular-nums;
   background: rgb(var(--v-theme-surface));
+}
+
+/*
+ * Flagged values (note category Anomaly): a tint mixed into the surface colour (reads in light and dark themes)
+ * and an orange bar on the left, drawn as an inset shadow so it does not shift the layout. After the base cell
+ * rule so its background wins.
+ */
+.indicator-pivot-table__cell.indicator-pivot-table__cell--flag-anomaly {
+  background: color-mix(in srgb, #e65100 12%, rgb(var(--v-theme-surface)));
+  box-shadow: inset 3px 0 0 #e65100;
 }
 
 .indicator-pivot-table__section-row {

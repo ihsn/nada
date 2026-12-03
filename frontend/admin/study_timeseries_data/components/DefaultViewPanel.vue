@@ -5,31 +5,6 @@
         What the public chart and table pages show first, when the page link has no filters.
         Everything is optional; codes without data are skipped.
       </span>
-      <v-spacer />
-      <v-btn
-        v-if="chartPageUrl"
-        :href="chartPageUrl"
-        target="_blank"
-        rel="noopener"
-        size="small"
-        variant="text"
-        prepend-icon="mdi-chart-line"
-        class="text-none"
-      >
-        Open chart
-      </v-btn>
-      <v-btn
-        v-if="tablePageUrl"
-        :href="tablePageUrl"
-        target="_blank"
-        rel="noopener"
-        size="small"
-        variant="text"
-        prepend-icon="mdi-table"
-        class="text-none"
-      >
-        Open table
-      </v-btn>
     </div>
 
     <v-progress-linear v-if="loading" indeterminate color="primary" class="my-3" />
@@ -222,7 +197,6 @@
 
 <script setup>
 import { ref, reactive, computed, inject, onMounted, watch } from 'vue';
-import { useAppConfig } from '@/shared/composables/useAppConfig';
 import { getLayoutEligibleDimensions, TIME_PERIOD_KEY } from '@/shared/timeseries/indicatorSchemaUtils.js';
 import { readCodesFromQueryParam } from '@/shared/timeseries/indicatorFilterQueryParams.js';
 import { useStudyTimeseriesApi } from '../composables/useStudyTimeseriesApi';
@@ -230,14 +204,14 @@ import { useStudyTimeseriesApi } from '../composables/useStudyTimeseriesApi';
 defineOptions({ name: 'DefaultViewPanel' });
 
 const props = defineProps({
-  studyIdno: { type: String, required: true },
+  /** Numeric study id (surveys.id); the admin API is called with id_format=id. */
+  studySid: { type: [String, Number], required: true },
   /** DSD components from the admin schema response. */
   components: { type: Array, default: () => [] },
 });
 
 const setMessage = inject('setMessage', () => {});
-const { config } = useAppConfig();
-const { fetchPresentation, savePresentation } = useStudyTimeseriesApi(computed(() => props.studyIdno));
+const { fetchPresentation, savePresentation } = useStudyTimeseriesApi(computed(() => String(props.studySid ?? '')));
 
 const chartTypeItems = [
   { title: 'Not set (automatic)', value: '' },
@@ -326,14 +300,6 @@ function codeItems(columnName) {
   }));
 }
 
-const siteBase = computed(() => String(config.value?.siteUrl || '').replace(/\/?$/, '/'));
-const studySid = computed(() => Number(config.value?.studySid) || 0);
-const chartPageUrl = computed(() =>
-  studySid.value && siteBase.value !== '/' ? `${siteBase.value}catalog/${studySid.value}/indicator-chart` : ''
-);
-const tablePageUrl = computed(() =>
-  studySid.value && siteBase.value !== '/' ? `${siteBase.value}catalog/${studySid.value}/indicator-table` : ''
-);
 
 /** Form -> `data_presentation`, leaving out everything not set (null when nothing is). */
 function buildPresentation() {
@@ -404,7 +370,11 @@ function resetForm() {
 }
 
 async function load() {
-  if (!props.studyIdno) return;
+  if (!props.studySid) {
+    loading.value = false;
+    loadError.value = 'The study id is missing; the default view cannot be loaded.';
+    return;
+  }
   loading.value = true;
   loadError.value = '';
   try {
@@ -510,7 +480,7 @@ function copyFromLink() {
   }
 }
 
-watch(() => props.studyIdno, load);
+watch(() => props.studySid, load);
 onMounted(load);
 </script>
 

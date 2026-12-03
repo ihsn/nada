@@ -48,6 +48,9 @@ class Timeseries extends MY_REST_Controller {
 	/** Maximum indicators per presentation/batch request. */
 	const PRESENTATION_BATCH_MAX = 2000;
 
+	/** Cell notes whose uses in the data are counted on GET .../notes (one count query each). */
+	const NOTES_MAX_CELL_COUNTS = 200;
+
 	public function __construct()
 	{
 		parent::__construct();
@@ -782,18 +785,50 @@ class Timeseries extends MY_REST_Controller {
 	/**
 	 * GET .../data/{idno}/notes
 	 *
-	 * The study's data notes in display order, in the shape the editor publishes:
-	 * { note_idno, type, note, dims, time_from, time_to, source, sort_order }.
+	 * The study's data notes in display order. Each note has the fields the editor publishes
+	 * { note_idno, type, note, dims, time_from, time_to, source, sort_order } (so the list can be posted back),
+	 * plus, for the admin page: id (note_idno or '#<n>'), kind (data|dataset|scoped), level
+	 * (indicator|series|subset|cell, as on the editor's Notes page), type_label, scope, and for cell notes
+	 * cells = observations whose footnote columns hold the note ID (null when not counted).
+	 * Result also lists footnote_columns.
 	 */
 	public function data_notes_get($idno = null)
 	{
 		try {
 			$sid = $this->_sid_from_idno_param($idno);
 			$this->has_dataset_access('view', $sid);
+
+			$dsd = $this->Timeseries_dsd_model->resolve_dsd_for_sid($sid);
+			$components = $dsd !== null && is_array($dsd['components']) ? $dsd['components'] : [];
+			$this->load->library('Indicator_data_notes');
+			$footnote_cols = Indicator_data_notes::footnote_column_names($components);
+
+			$rows = $this->Indicator_notes_model->get_all($sid);
+			$listed = $this->indicator_data_notes->list_notes($rows, $components);
+			$key_columns = Indicator_notes_service::key_columns_from_components($components);
+			$counted = 0;
+			$notes = [];
+			foreach ($rows as $i => $n) {
+				$out = $this->_note_for_output($n);
+				$out['id'] = $listed[$i]['id'];
+				$out['kind'] = $listed[$i]['kind'];
+				$out['level'] = $this->_note_level($n, $key_columns);
+				$out['type_label'] = $listed[$i]['type_label'];
+				$out['scope'] = $listed[$i]['scope'];
+				$out['cells'] = null;
+				if ($out['kind'] === Indicator_notes_service::KIND_DATA && $dsd !== null && !empty($footnote_cols)
+					&& $counted < self::NOTES_MAX_CELL_COUNTS) {
+					$out['cells'] = $this->_count_note_cells($sid, (int) $dsd['dsd_id'], $footnote_cols, (string) $n['note_idno']);
+					$counted++;
+				}
+				$notes[] = $out;
+			}
+
 			$this->set_response([
 				'status' => 'success',
 				'result' => [
-					'notes' => $this->_notes_for_output($sid),
+					'notes'            => $notes,
+					'footnote_columns' => $footnote_cols,
 				],
 			], REST_Controller::HTTP_OK);
 		} catch (Exception $e) {
@@ -1199,27 +1234,81 @@ class Timeseries extends MY_REST_Controller {
 	}
 
 	/**
-	 * Notes of a study in the publish shape (no id, sid or audit fields; dims {} for a note on all data).
+	 * A note in the publish shape (no sid or audit fields; dims {} for a note on all data).
 	 *
-	 * @param int $sid
+	 * @param array $n indicator_notes row (dims decoded)
 	 * @return array
 	 */
-	private function _notes_for_output($sid)
+	private function _note_for_output(array $n)
 	{
-		$out = [];
-		foreach ($this->Indicator_notes_model->get_all($sid) as $n) {
-			$out[] = [
-				'note_idno'  => $n['note_idno'],
-				'type'       => $n['type'],
-				'note'       => $n['note'],
-				'dims'       => is_array($n['dims']) ? (object) $n['dims'] : null,
-				'time_from'  => $n['time_from'],
-				'time_to'    => $n['time_to'],
-				'source'     => $n['source'],
-				'sort_order' => $n['sort_order'],
-			];
+		return [
+			'note_idno'  => $n['note_idno'],
+			'type'       => $n['type'],
+			'note'       => $n['note'],
+			'dims'       => is_array($n['dims']) ? (object) $n['dims'] : null,
+			'time_from'  => $n['time_from'],
+			'time_to'    => $n['time_to'],
+			'source'     => $n['source'],
+			'sort_order' => $n['sort_order'],
+		];
+	}
+
+	/**
+	 * Level of a note, as on the editor's Notes page: indicator (all data), cell (note ID in the data),
+	 * series (a code for every key column, not limited to a single period), subset (anything else).
+	 *
+	 * @param array $n           indicator_notes row (dims decoded)
+	 * @param array $key_columns Indicator_notes_service::key_columns_from_components()
+	 * @return string
+	 */
+	private function _note_level(array $n, array $key_columns)
+	{
+		$kind = Indicator_notes_service::kind_of($n);
+		if ($kind === Indicator_notes_service::KIND_DATASET) {
+			return 'indicator';
 		}
-		return $out;
+		if ($kind === Indicator_notes_service::KIND_DATA) {
+			return 'cell';
+		}
+		$selected = [];
+		foreach ((array) $n['dims'] as $col => $codes) {
+			if (!empty($codes)) {
+				$selected[strtoupper((string) $col)] = true;
+			}
+		}
+		$every = !empty($key_columns);
+		foreach (array_keys($key_columns) as $col) {
+			if (!isset($selected[$col])) {
+				$every = false;
+				break;
+			}
+		}
+		if (!$every) {
+			return 'subset';
+		}
+		$from = trim((string) $n['time_from']);
+		$to = trim((string) $n['time_to']);
+		return $from !== '' && $from === $to ? 'subset' : 'series';
+	}
+
+	/**
+	 * Observations of the study whose footnote columns hold a note ID (alone or in a ';' list).
+	 *
+	 * @return int|null null when the count failed
+	 */
+	private function _count_note_cells($sid, $dsd_id, array $footnote_cols, $note_idno)
+	{
+		$pattern = '(^|;)\\s*' . preg_quote($note_idno, '/') . '\\s*(;|$)';
+		$or = [];
+		foreach ($footnote_cols as $col) {
+			$or[] = [$col => new \MongoDB\BSON\Regex($pattern)];
+		}
+		try {
+			return $this->Timeseries_mongo_model->count_observations($dsd_id, ['sid' => (int) $sid, '$or' => $or]);
+		} catch (Throwable $e) {
+			log_message('error', 'admin/timeseries notes: counting cells for ' . $note_idno . ': ' . $e->getMessage());
+			return null;
+		}
 	}
 
 	private function _optional_json_body()

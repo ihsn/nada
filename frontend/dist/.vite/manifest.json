@@ -1293,7 +1293,7 @@
     ]
   },
   "admin/data_structures/main.js": {
-    "file": "assets/admin/admin_data_structures-ClamMGUh.js",
+    "file": "assets/admin/admin_data_structures-cePomznU.js",
     "name": "admin_data_structures",
     "src": "admin/data_structures/main.js",
     "isEntry": true,
@@ -2002,7 +2002,7 @@
     ]
   },
   "admin/study_timeseries_data/main.js": {
-    "file": "assets/admin/admin_study_timeseries_data-C0rTld2H.js",
+    "file": "assets/admin/admin_study_timeseries_data-B_ZkjPL8.js",
     "name": "admin_study_timeseries_data",
     "src": "admin/study_timeseries_data/main.js",
     "isEntry": true,
@@ -2011,19 +2011,19 @@
       "_useAppConfig-PpwtSK1z.js",
       "_useResumableUpload-32s4N2wW.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_VSpacer-BP-BWm73.js",
-      "_VApp-DNrJlZW_.js",
       "_VAlert-NXdEqBuU.js",
       "_VCheckboxBtn-NfmafQKD.js",
+      "_VApp-DNrJlZW_.js",
       "_VAutocomplete-BzUyQHjE.js",
       "_VRow-B8_3WWuH.js",
       "_VSelect-nt1E4Qh9.js",
+      "_VSpacer-BP-BWm73.js",
+      "_VChip-BeHTFMMF.js",
+      "_VDataTable-DwqR_bzz.js",
       "_VCard-C9a-K0zq.js",
       "_VFileInput-Dq4SPqYy.js",
-      "_VChip-BeHTFMMF.js",
       "_VTabs-DAvsZJvb.js",
       "_VList-Cw5lHON_.js",
-      "_VDataTable-DwqR_bzz.js",
       "_VMain-DWVVZeM3.js",
       "_VContainer-HaXek79X.js",
       "_forwardRefs-Df1soUd7.js",
@@ -2034,7 +2034,7 @@
       "_VTable-DKuJW8NF.js"
     ],
     "css": [
-      "assets/admin/admin_study_timeseries_data-CwAsCYTF.css"
+      "assets/admin/admin_study_timeseries_data-BPWiOxXE.css"
     ]
   },
   "admin/tables/main.js": {
@@ -2236,8 +2236,12 @@
       "assets/public/CatalogStudySemanticPages-BqfTtwZh.css"
     ]
   },
-  "_IndicatorEmbedDialog-CvojCB_q.js": {
-    "file": "assets/public/IndicatorEmbedDialog-CvojCB_q.js",
+  "_IndicatorEmbedDialog-DZRD_ERG.css": {
+    "file": "assets/public/IndicatorEmbedDialog-DZRD_ERG.css",
+    "src": "_IndicatorEmbedDialog-DZRD_ERG.css"
+  },
+  "_IndicatorEmbedDialog-DwbMqfT4.js": {
+    "file": "assets/public/IndicatorEmbedDialog-DwbMqfT4.js",
     "name": "IndicatorEmbedDialog",
     "imports": [
       "_VCombobox-QY_1MY56.js",
@@ -2253,10 +2257,6 @@
     "css": [
       "assets/public/IndicatorEmbedDialog-DZRD_ERG.css"
     ]
-  },
-  "_IndicatorEmbedDialog-DZRD_ERG.css": {
-    "file": "assets/public/IndicatorEmbedDialog-DZRD_ERG.css",
-    "src": "_IndicatorEmbedDialog-DZRD_ERG.css"
   },
   "_StudyRegistryBulkDownloads-Bnto8JWV.js": {
     "file": "assets/public/StudyRegistryBulkDownloads-Bnto8JWV.js",
@@ -2732,7 +2732,7 @@
     ]
   },
   "catalog/study_indicator_data_public/main.js": {
-    "file": "assets/public/catalog_study_indicator_data-Ypdtwbls.js",
+    "file": "assets/public/catalog_study_indicator_data-vCXoSQwg.js",
     "name": "catalog_study_indicator_data",
     "src": "catalog/study_indicator_data_public/main.js",
     "isEntry": true,
@@ -2759,13 +2759,13 @@
     ]
   },
   "catalog/study_indicator_data_public/tabs/IndicatorChartTab.vue": {
-    "file": "assets/public/IndicatorChartTab-CjB4iqGb.js",
+    "file": "assets/public/IndicatorChartTab-CbTLiT7g.js",
     "name": "IndicatorChartTab",
     "src": "catalog/study_indicator_data_public/tabs/IndicatorChartTab.vue",
     "isDynamicEntry": true,
     "imports": [
       "_VApp-CdSilHmz.js",
-      "_IndicatorEmbedDialog-CvojCB_q.js",
+      "_IndicatorEmbedDialog-DwbMqfT4.js",
       "_usePublicTimeseriesApi-CQTJuqGb.js",
       "_VChip-Dy4h6nfc.js",
       "_VRow--wauwpXH.js",
@@ -2782,7 +2782,7 @@
       "_VPagination-BZ4XO0bM.js"
     ],
     "css": [
-      "assets/public/IndicatorChartTab-DbYVjxOI.css"
+      "assets/public/IndicatorChartTab-07Noy21x.css"
     ]
   },
   "catalog/study_indicator_data_public/tabs/IndicatorDataApiTab.vue": {
@@ -2829,13 +2829,13 @@
     ]
   },
   "catalog/study_indicator_data_public/tabs/IndicatorTableTab.vue": {
-    "file": "assets/public/IndicatorTableTab-D5IF7f6T.js",
+    "file": "assets/public/IndicatorTableTab-C2ZunBzE.js",
     "name": "IndicatorTableTab",
     "src": "catalog/study_indicator_data_public/tabs/IndicatorTableTab.vue",
     "isDynamicEntry": true,
     "imports": [
       "_VApp-CdSilHmz.js",
-      "_IndicatorEmbedDialog-CvojCB_q.js",
+      "_IndicatorEmbedDialog-DwbMqfT4.js",
       "_usePublicTimeseriesApi-CQTJuqGb.js",
       "catalog/study_indicator_data_public/main.js",
       "_VChip-Dy4h6nfc.js",
@@ -2853,7 +2853,7 @@
       "_VContainer-CZWM7SqC.js"
     ],
     "css": [
-      "assets/public/IndicatorTableTab-DuZeF4n4.css",
+      "assets/public/IndicatorTableTab-iXLcKxSi.css",
       "assets/public/materialdesignicons-f3sFGprf.css"
     ],
     "assets": [

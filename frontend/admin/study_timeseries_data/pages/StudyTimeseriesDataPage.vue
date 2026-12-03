@@ -234,17 +234,47 @@
     <!-- Preview & dimension summaries (only when observations exist) -->
     <v-card v-if="schema && !pageLoading && hasIndicatorObservations" variant="flat" rounded="0" class="section-card pa-0">
       <div class="indicator-data-tab-panels">
-        <v-tabs
-          v-model="mainTab"
-          color="primary"
-          density="comfortable"
-          class="data-view-tabs px-2"
-          aria-label="Indicator data views"
-        >
-          <v-tab value="preview" prepend-icon="mdi-table-eye" class="text-none">Data preview</v-tab>
-          <v-tab value="value-counts" prepend-icon="mdi-chart-box-outline" class="text-none">Dimension summaries</v-tab>
-          <v-tab value="default-view" prepend-icon="mdi-cog-outline" class="text-none">Default view</v-tab>
-        </v-tabs>
+        <div class="data-view-tabbar d-flex align-center">
+          <v-tabs
+            v-model="mainTab"
+            color="primary"
+            density="comfortable"
+            class="data-view-tabs px-2"
+            aria-label="Indicator data views"
+          >
+            <v-tab value="preview" prepend-icon="mdi-table-eye" class="text-none">Data preview</v-tab>
+            <v-tab value="value-counts" prepend-icon="mdi-chart-box-outline" class="text-none">Dimension summaries</v-tab>
+            <v-tab value="default-view" prepend-icon="mdi-cog-outline" class="text-none">Default view</v-tab>
+            <v-tab value="notes" prepend-icon="mdi-note-text-outline" class="text-none">Notes</v-tab>
+          </v-tabs>
+          <v-spacer />
+          <div v-if="chartPageUrl || tablePageUrl" class="data-view-links d-flex align-center">
+            <v-btn
+              v-if="chartPageUrl"
+              :href="chartPageUrl"
+              target="_blank"
+              rel="noopener"
+              size="small"
+              variant="text"
+              prepend-icon="mdi-chart-line"
+              class="text-none"
+            >
+              Open chart
+            </v-btn>
+            <v-btn
+              v-if="tablePageUrl"
+              :href="tablePageUrl"
+              target="_blank"
+              rel="noopener"
+              size="small"
+              variant="text"
+              prepend-icon="mdi-table"
+              class="text-none"
+            >
+              Open table
+            </v-btn>
+          </div>
+        </div>
         <v-divider />
         <v-window v-model="mainTab">
         <v-window-item value="preview" class="pa-4">
@@ -315,7 +345,11 @@
         </v-window-item>
 
         <v-window-item value="default-view" class="pa-4">
-          <DefaultViewPanel :study-idno="studyIdno" :components="componentsSorted" />
+          <DefaultViewPanel :study-sid="studySid" :components="componentsSorted" />
+        </v-window-item>
+
+        <v-window-item value="notes" class="pa-4">
+          <NotesPanel v-if="mainTab === 'notes'" :study-sid="studySid" />
         </v-window-item>
       </v-window>
       </div>
@@ -329,6 +363,7 @@ import axios from 'axios';
 import { useAppConfig } from '@/shared/composables/useAppConfig';
 import { useStudyTimeseriesApi } from '../composables/useStudyTimeseriesApi';
 import DefaultViewPanel from '../components/DefaultViewPanel.vue';
+import NotesPanel from '../components/NotesPanel.vue';
 
 defineOptions({ name: 'StudyTimeseriesDataPage' });
 
@@ -336,6 +371,15 @@ const setMessage = inject('setMessage', () => {});
 
 const { config, apiBaseUrl, dataStructuresApiBaseUrl } = useAppConfig();
 const studySid = computed(() => String(config.value?.studySid ?? '').trim());
+
+/** Public chart and table pages of this indicator (links in the tab bar). */
+const siteBase = computed(() => String(config.value?.siteUrl || '').replace(/\/?$/, '/'));
+const chartPageUrl = computed(() =>
+  studySid.value && siteBase.value !== '/' ? `${siteBase.value}catalog/${studySid.value}/indicator-chart` : ''
+);
+const tablePageUrl = computed(() =>
+  studySid.value && siteBase.value !== '/' ? `${siteBase.value}catalog/${studySid.value}/indicator-table` : ''
+);
 
 const {
   fetchSchema,
@@ -1057,8 +1101,24 @@ onMounted(() => {
 }
 
 /* Light grey tab bar (white panels below), sentence-case labels, darker inactive tabs. */
+/* Tab bar: tabs on the left, links to the public pages on the right, on one light grey bar. */
+.data-view-tabbar {
+  background-color: rgba(var(--v-theme-on-surface), 0.035);
+}
+
+.data-view-tabbar .data-view-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.data-view-links {
+  flex: 0 0 auto;
+  padding-right: 8px;
+  gap: 4px;
+}
+
 .section-card :deep(.data-view-tabs) {
-  background-color: rgba(var(--v-theme-on-surface), 0.035) !important;
+  background-color: transparent !important;
 }
 
 .section-card :deep(.data-view-tabs .v-slide-group__container),

@@ -306,7 +306,7 @@ export function useStudyTimeseriesApi(studySid) {
       const { data } = await axios.post(
         `${dataPath()}/presentation`,
         { data_presentation: presentation },
-        { headers: { 'Content-Type': 'application/json' }, withCredentials: true }
+        { params: { id_format: 'id' }, headers: { 'Content-Type': 'application/json' }, withCredentials: true }
       );
       if (data.status !== 'success') throw new Error(withSchemaErrors(data, 'Save failed'));
       return data.result ?? {};
@@ -314,6 +314,38 @@ export function useStudyTimeseriesApi(studySid) {
       const d = err?.response?.data;
       if (d && typeof d === 'object') throw new Error(withSchemaErrors(d, messageFromApiError(err)), { cause: err });
       throw err instanceof Error ? err : new Error(messageFromApiError(err), { cause: err });
+    }
+  }
+
+  /**
+   * GET …/data/{sid}/notes — data notes published from the Metadata Editor:
+   * { notes: [{ id, kind, level, type, type_label, note, scope, note_idno, dims, time_from, time_to, cells }],
+   *   footnote_columns }
+   */
+  async function fetchNotes() {
+    try {
+      const { data } = await axios.get(`${dataPath()}/notes`, {
+        params: noCacheParams(),
+        withCredentials: true,
+      });
+      if (data.status !== 'success') throw new Error(data.message || 'Notes request failed');
+      return data.result ?? { notes: [], footnote_columns: [] };
+    } catch (err) {
+      throw new Error(messageFromApiError(err), { cause: err });
+    }
+  }
+
+  /** DELETE …/data/{sid}/notes — remove all of the study's data notes; returns { deleted }. */
+  async function deleteAllNotes() {
+    try {
+      const { data } = await axios.delete(`${dataPath()}/notes`, {
+        params: { id_format: 'id' },
+        withCredentials: true,
+      });
+      if (data.status !== 'success') throw new Error(data.message || 'Delete failed');
+      return data.result ?? {};
+    } catch (err) {
+      throw new Error(messageFromApiError(err), { cause: err });
     }
   }
 
@@ -341,5 +373,7 @@ export function useStudyTimeseriesApi(studySid) {
     clearIndicatorData,
     fetchPresentation,
     savePresentation,
+    fetchNotes,
+    deleteAllNotes,
   };
 }

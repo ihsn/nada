@@ -29,7 +29,7 @@ class Indicator_table_export {
 	 * @param  string $tp_comp    Actual DSD component name for time_period.
 	 * @param  string $time_order 'asc' or 'desc'.
 	 * @param  array  $label_map  [ dim_key => [ code => label ] ].
-	 * @param  array  $options    [ 'title' => ..., 'dataset_title' => ..., 'notes' => dictionary, 'table_notes' => string[], 'truncated_at' => int|null ]
+	 * @param  array  $options    [ 'title' => ..., 'dataset_title' => ..., 'notes' => dictionary, 'table_notes' => [ { note, type, type_label } ], 'truncated_at' => int|null ]
 	 * @return string
 	 */
 	public function build_html(
@@ -76,7 +76,7 @@ class Indicator_table_export {
 	 * @param  string $tp_comp
 	 * @param  string $time_order
 	 * @param  array  $label_map
-	 * @param  array  $options    [ 'dataset_title' => ..., 'notes' => dictionary, 'table_notes' => string[], 'truncated_at' => int|null ]
+	 * @param  array  $options    [ 'dataset_title' => ..., 'notes' => dictionary, 'table_notes' => [ { note, type, type_label } ], 'truncated_at' => int|null ]
 	 * @return string  Raw XLSX bytes.
 	 */
 	public function build_xlsx(
@@ -184,10 +184,7 @@ class Indicator_table_export {
 			$records, $study_notes, $components, $has_scoped, $notes_missing, $view_notes
 		);
 		// Listed under the table: notes on all data, then notes that cover every cell of this export.
-		$table_notes = [];
-		foreach (array_merge($CI->indicator_data_notes->dataset_notes($study_notes), $view_notes) as $tn) {
-			$table_notes[] = $tn['note'];
-		}
+		$table_notes = array_merge($CI->indicator_data_notes->dataset_notes($study_notes), $view_notes);
 
 		$row_dims = $this->_decode_dim_list(isset($query['table_rows']) ? $query['table_rows'] : '');
 		$col_dims = $this->_decode_dim_list(isset($query['table_cols']) ? $query['table_cols'] : '');
@@ -420,17 +417,27 @@ class Indicator_table_export {
 	 * row['markers'][col_key] = number[], row['noted_missing'][col_key] = true.
 	 *
 	 * @param array $pivot       from _build_pivot (body_sections modified in place)
-	 * @param array $dictionary  Indicator_data_notes::attach() result: key (note_idno or '#<id>') => { note, … }
-	 * @param array $table_notes note texts listed under the table without markers
-	 * @return array { table_notes: string[], notes: [ { number, text } ] }
+	 * Cells with a note of a flagged category (Anomaly) also get row['flags'][col_key] = true.
+	 *
+	 * @param array $pivot       from _build_pivot (body_sections modified in place)
+	 * @param array $dictionary  Indicator_data_notes::attach() result: key (note_idno or '#<id>') => { note, type, type_label }
+	 * @param array $table_notes notes listed under the table without markers: [ { note, type, type_label } ]
+	 * @return array { table_notes: [ { text, label, flag } ], notes: [ { number, text, label, flag } ] }
 	 */
 	private function _apply_notes(array &$pivot, array $dictionary, array $table_notes)
 	{
-		$text_by_id = [];
+		$entry_by_id = [];
 		foreach ($dictionary as $id => $n) {
-			$text_by_id[(string) $id] = is_array($n) && isset($n['note']) ? trim((string) $n['note']) : '';
+			$entry_by_id[(string) $id] = is_array($n) ? $n : [];
 		}
-		$table_notes = array_values(array_filter(array_map('trim', array_map('strval', $table_notes)), 'strlen'));
+		$listed = [];
+		foreach ($table_notes as $tn) {
+			$text = is_array($tn) && isset($tn['note']) ? trim((string) $tn['note']) : '';
+			if ($text !== '') {
+				$listed[] = ['text' => $text, 'label' => $this->_note_label($tn), 'flag' => $this->_note_flagged($tn)];
+			}
+		}
+		$table_notes = $listed;
 
 		$number_by_id = [];
 		$order = [];
@@ -452,6 +459,12 @@ class Indicator_table_export {
 					$nums = array_values(array_unique($nums));
 					sort($nums);
 					$row['markers'][$col['key']] = $nums;
+					foreach ($cell_notes[$ck] as $id) {
+						if (isset($entry_by_id[$id]) && $this->_note_flagged($entry_by_id[$id])) {
+							$row['flags'][$col['key']] = true;
+							break;
+						}
+					}
 					if (!isset($row['cells'][$col['key']]) || $row['cells'][$col['key']] === null) {
 						$row['noted_missing'][$col['key']] = true;
 					}
@@ -463,24 +476,62 @@ class Indicator_table_export {
 
 		$notes = [];
 		foreach ($order as $i => $id) {
-			$text = isset($text_by_id[$id]) && $text_by_id[$id] !== '' ? $text_by_id[$id] : 'No text available for this note.';
-			$notes[] = ['number' => $i + 1, 'text' => $text];
+			$entry = isset($entry_by_id[$id]) ? $entry_by_id[$id] : [];
+			$text = isset($entry['note']) ? trim((string) $entry['note']) : '';
+			$notes[] = [
+				'number' => $i + 1,
+				'text'   => $text !== '' ? $text : 'No text available for this note.',
+				'label'  => $this->_note_label($entry),
+				'flag'   => $this->_note_flagged($entry),
+			];
 		}
 		return ['table_notes' => $table_notes, 'notes' => $notes];
 	}
 
+	/** Note categories that flag the values they are attached to (as CATEGORY_FLAGS in the catalog frontend). */
+	const FLAGGED_NOTE_TYPES = ['ANOMALY'];
+
+	/** Colour of flagged values (Anomaly). */
+	const FLAG_COLOR = '#E65100';
+
+	/** Background of flagged cells. */
+	const FLAG_BACKGROUND = '#FFF3E0';
+
+	/** Category label shown before a note, or '' for general notes and notes without a category. */
+	private function _note_label($entry)
+	{
+		$type = is_array($entry) && isset($entry['type']) ? strtoupper(trim((string) $entry['type'])) : '';
+		if ($type === '' || $type === 'GENERAL') {
+			return '';
+		}
+		return !empty($entry['type_label']) ? (string) $entry['type_label'] : $type;
+	}
+
+	/** Whether a note's category flags its values (e.g. Anomaly). */
+	private function _note_flagged($entry)
+	{
+		$type = is_array($entry) && isset($entry['type']) ? strtoupper(trim((string) $entry['type'])) : '';
+		return in_array($type, self::FLAGGED_NOTE_TYPES, true);
+	}
+
+	/** "Anomaly: text", or the text alone for notes without a category. */
+	private function _note_with_label(array $n)
+	{
+		return $n['label'] !== '' ? $n['label'] . ': ' . $n['text'] : $n['text'];
+	}
+
 	/**
-	 * "1. text" lines for marker numbers.
+	 * "1. Anomaly: text" lines for marker numbers.
 	 *
 	 * @param int[] $numbers
-	 * @param array $notes [ { number, text } ]
+	 * @param array $notes [ { number, text, label } ]
 	 * @return string[]
 	 */
 	private function _note_lines(array $numbers, array $notes)
 	{
 		$by_number = [];
 		foreach ($notes as $n) {
-			$by_number[$n['number']] = $n['text'];
+			$by_number[$n['number']] = $this->_note_with_label($n);
 		}
 		$out = [];
 		foreach ($numbers as $num) {
@@ -857,8 +908,15 @@ class Indicator_table_export {
 					$tip = '';
 					if (!empty($row['markers'][$col['key']])) {
 						$nums = $row['markers'][$col['key']];
-						$sup = '<sup class="export-table__marker">' . $this->_h(implode(',', $nums)) . '</sup>';
-						$tip = ' title="' . $this->_h(implode("\n", $this->_note_lines($nums, isset($notes['notes']) ? $notes['notes'] : []))) . '"';
+						$flagged = !empty($row['flags'][$col['key']]);
+						$flag = $flagged ? '<span class="export-table__flag" title="Anomaly">&#9670;</span>' : '';
+						$sup = '<sup class="export-table__marker">' . $flag . $this->_h(implode(',', $nums)) . '</sup>';
+						$lines = $this->_note_lines($nums, isset($notes['notes']) ? $notes['notes'] : []);
+						if ($flagged) {
+							array_unshift($lines, 'Anomaly');
+							$cls .= ' export-table__cell--flag-anomaly';
+						}
+						$tip = ' title="' . $this->_h(implode("\n", $lines)) . '"';
 					}
 					echo '<td class="' . $this->_h($cls) . '"' . $tip . '>' . $this->_h($val) . $sup . '</td>' . "\n";
 				}
@@ -873,12 +931,12 @@ class Indicator_table_export {
 			echo '<div class="export-notes">' . "\n";
 			echo '<h3 class="export-notes__title">Notes</h3>' . "\n";
 			foreach ($notes['table_notes'] as $tn) {
-				echo '<p class="export-notes__table-note">' . $this->_h($tn) . '</p>' . "\n";
+				echo '<p class="export-notes__table-note">' . $this->_html_note($tn) . '</p>' . "\n";
 			}
 			if (!empty($notes['notes'])) {
 				echo '<ol class="export-notes__items">' . "\n";
 				foreach ($notes['notes'] as $n) {
-					echo '<li value="' . (int) $n['number'] . '">' . $this->_h($n['text']) . '</li>' . "\n";
+					echo '<li value="' . (int) $n['number'] . '">' . $this->_html_note($n) . '</li>' . "\n";
 				}
 				echo '</ol>' . "\n";
 			}
@@ -888,6 +946,19 @@ class Indicator_table_export {
 		echo '</html>' . "\n";
 
 		return ob_get_clean();
+	}
+
+	/** Note for the HTML notes list: optional ◆ flag, bold category label, text. */
+	private function _html_note(array $n)
+	{
+		$out = '';
+		if (!empty($n['flag'])) {
+			$out .= '<span class="export-notes__flag" aria-hidden="true">&#9670;</span> ';
+		}
+		if ($n['label'] !== '') {
+			$out .= '<strong class="export-notes__type">' . $this->_h($n['label']) . ':</strong> ';
+		}
+		return $out . $this->_h($n['text']);
 	}
 
 	private function _get_css()
@@ -902,6 +973,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 .export-notes{margin-top:16px;max-width:960px}
 .export-notes__title{font-size:14px;font-weight:600;margin:0 0 6px}
 .export-notes__table-note{margin:0 0 6px}
+.export-notes__flag,.export-table__flag{color:#e65100}
+.export-table__flag{margin-right:1px}
+.export-table__cell--flag-anomaly{background:#fff3e0;box-shadow:inset 3px 0 0 #e65100}
 .export-notes__items{margin:0;padding-left:24px}
 .export-table{border-collapse:collapse;width:100%;font-size:13px}
 .export-table th,.export-table td{padding:6px 10px;border:1px solid #e0e0e0;white-space:nowrap}
@@ -1005,6 +1079,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 			'format'     => '#,##0.######',
 		];
 		$num_group_style = array_merge($num_style, ['border-left' => 'medium']);
+		// Flagged values (Anomaly): tinted, with a thick orange left border.
+		$flag_border = ['left' => ['style' => 'thick', 'color' => self::FLAG_COLOR], 'right' => 'thin', 'top' => 'thin', 'bottom' => 'thin'];
+		$num_flag_style = array_merge($num_style, ['fill' => self::FLAG_BACKGROUND, 'border' => $flag_border]);
 
 		// Track the current row number (1-based) to know where to apply mergeCells
 		// after writeRow(). After writeAreas() the sheet cursor is past the header rows.
@@ -1038,11 +1115,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 				foreach ($leaf_columns as $ci => $col) {
 					$raw          = isset($row['cells'][$col['key']]) ? $row['cells'][$col['key']] : null;
 					$values[]     = ($raw !== null) ? (float) $raw : (!empty($row['noted_missing'][$col['key']]) ? '..' : '');
-					$cell_styles[] = !empty($col['group_start']) ? $num_group_style : $num_style;
+					$flagged       = !empty($row['flags'][$col['key']]);
+					$cell_styles[] = $flagged ? $num_flag_style : (!empty($col['group_start']) ? $num_group_style : $num_style);
 					if (!empty($row['markers'][$col['key']])) {
 						// Values stay numeric; the note text goes into an Excel cell note.
 						$addr = \avadim\FastExcelWriter\Excel::colLetter($data_col_start + $ci) . $body_row;
-						$cell_notes[$addr] = implode("\n", $this->_note_lines($row['markers'][$col['key']], isset($notes['notes']) ? $notes['notes'] : []));
+						$lines = $this->_note_lines($row['markers'][$col['key']], isset($notes['notes']) ? $notes['notes'] : []);
+						if ($flagged) {
+							array_unshift($lines, 'Anomaly');
+						}
+						$cell_notes[$addr] = implode("\n", $lines);
 					}
 				}
 
@@ -1072,17 +1154,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 		if (!empty($notes['table_notes']) || !empty($notes['notes'])) {
 			$notes_sheet = $excel->makeSheet('Notes');
 			$notes_sheet->writeRow(['Notes'], ['font' => ['style' => 'bold']]);
+			$notes_sheet->writeRow(['#', 'Category', 'Note'], ['font' => ['style' => 'bold']]);
+			$flag_font = ['font' => ['color' => self::FLAG_COLOR, 'style' => 'bold']];
 			foreach ($notes['table_notes'] as $tn) {
-				$notes_sheet->writeRow(['', $tn]);
+				$notes_sheet->writeRow(['', $tn['label'], $tn['text']], null, [null, $tn['flag'] ? $flag_font : null, null]);
 			}
-			if (!empty($notes['notes'])) {
-				$notes_sheet->writeRow(['#', 'Note'], ['font' => ['style' => 'bold']]);
-				foreach ($notes['notes'] as $n) {
-					$notes_sheet->writeRow([(int) $n['number'], $n['text']]);
-				}
+			foreach ($notes['notes'] as $n) {
+				$notes_sheet->writeRow([(int) $n['number'], $n['label'], $n['text']], null, [null, $n['flag'] ? $flag_font : null, null]);
 			}
 			$notes_sheet->setColWidth('A', 6);
-			$notes_sheet->setColWidth('B', 100);
+			$notes_sheet->setColWidth('B', 22);
+			$notes_sheet->setColWidth('C', 100);
 		}
 
 		// ── Save to temp file and return raw bytes ────────────────────────────
