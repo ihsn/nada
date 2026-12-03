@@ -643,7 +643,10 @@ async function loadNotes() {
     const res = await fetchNotes();
     footnoteColumns.value = (res.footnote_columns || []).map((c) => String(c).toUpperCase());
     const byId = {};
-    for (const n of res.notes || []) byId[String(n.id)] = String(n.note || '');
+    // Notes the data refers to by ID (kind 'data'); notes on all data or selected data have no ID in the cells.
+    for (const n of res.notes || []) {
+      if (n.kind === 'data' && n.note_idno != null) byId[String(n.note_idno)] = String(n.note || '');
+    }
     noteTextById.value = byId;
   } catch {
     footnoteColumns.value = [];

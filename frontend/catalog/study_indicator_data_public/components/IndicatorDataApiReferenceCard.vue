@@ -26,7 +26,7 @@
 
         <div class="text-body-2 font-weight-medium mb-1">{{ ui.notesLabel || 'Data notes' }}</div>
         <div class="text-caption text-medium-emphasis mb-1">
-          {{ ui.notesDesc || 'Footnote columns hold note IDs (several separated by ;). This returns the footnote columns, the text of each note, and notes for the whole table.' }}
+          {{ ui.notesDesc || 'All notes of this indicator: notes on all data, notes on selected data (dimension codes and/or a period), and notes the data refers to by ID in footnote columns (several IDs separated by ;).' }}
         </div>
         <div class="api-line mb-4">
           <code class="api-ref-url">{{ notesUrl }}</code>

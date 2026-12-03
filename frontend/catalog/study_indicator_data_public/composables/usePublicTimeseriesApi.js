@@ -120,18 +120,23 @@ export function usePublicTimeseriesApi(studyIdno) {
     return {
       records: r.records ?? [],
       metadata: r.metadata ?? {},
-      /** { id: { note, column? } } for the notes used by `records` */
+      /** { key: { note, type, type_label, scope } } for the notes marked on `records` (key = note ID or '#<n>') */
       notes: r.notes ?? {},
-      /** [{ id, note }] notes for the whole indicator */
+      /** [{ id, note, type, type_label, scope }] notes that apply to every record of this view (listed, not marked) */
+      view_notes: r.view_notes ?? [],
+      /** [{ id, note, type, type_label }] notes on all of the indicator's data */
       table_notes: r.table_notes ?? [],
     };
   }
 
-  /** Footnote columns and note text: { footnote_columns, notes: [{ id, note }], table_notes } */
+  /**
+   * All notes of the indicator: { footnote_columns, notes: [{ id, kind, note_idno, note, type, type_label, scope,
+   * dims, time_from, time_to }] }; kind is data (cells holding note_idno), dataset (all data) or scoped.
+   */
   async function fetchNotes() {
     const { data } = await axios.get(`${dataPath()}/notes`, { params: noCacheParams({}) });
     if (data.status !== 'success') throw new Error(data.message || 'Notes request failed');
-    return data.result ?? { footnote_columns: [], notes: [], table_notes: [] };
+    return data.result ?? { footnote_columns: [], notes: [] };
   }
 
   async function fetchObservations(opts = {}) {

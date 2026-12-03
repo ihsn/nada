@@ -228,14 +228,20 @@
                   </div>
 
                   <section
-                    v-if="!tableLoading && pivotedModel && (tableNotes.length || tableNotesView.notes.length)"
+                    v-if="!tableLoading && pivotedModel && (tableUnmarkedNotes.length || tableNotesView.notes.length)"
                     class="indicator-notes"
                     aria-label="Notes"
                   >
                     <h3 class="indicator-notes__title">Notes</h3>
-                    <p v-for="(tn, i) in tableNotes" :key="'tn-' + i" class="indicator-notes__table-note">{{ tn.note }}</p>
+                    <p v-for="(tn, i) in tableUnmarkedNotes" :key="'tn-' + i" class="indicator-notes__table-note">
+                      <v-icon v-if="noteFlag(tn)" size="x-small" :color="noteFlag(tn).color" class="indicator-notes__flag">{{ noteFlag(tn).icon }}</v-icon>
+                      <span v-if="noteTypeLabel(tn)" class="indicator-notes__type">{{ noteTypeLabel(tn) }}:</span>
+                      {{ tn.note }}
+                    </p>
                     <ol v-if="tableNotesView.notes.length" class="indicator-notes__items">
                       <li v-for="n in tableNotesView.notes" :key="n.number" :value="n.number">
+                        <v-icon v-if="n.flag" size="x-small" :color="n.flag.color" class="indicator-notes__flag">{{ n.flag.icon }}</v-icon>
+                        <span v-if="n.typeLabel" class="indicator-notes__type">{{ n.typeLabel }}:</span>
                         <span v-if="!n.missing">{{ n.text }}</span>
                         <span v-else class="text-medium-emphasis">No text available for this note.</span>
                       </li>
@@ -286,7 +292,7 @@ import {
 } from '@/shared/timeseries/indicatorPresentation.js';
 import { buildIndicatorFilterContextLine } from '@/shared/timeseries/indicatorFilterContext.js';
 import { pivotIndicatorTable } from '@/shared/timeseries/pivotIndicatorTable.js';
-import { applyPivotNotes } from '@/shared/timeseries/indicatorNotes.js';
+import { applyPivotNotes, noteFlag, noteTypeLabel, unmarkedNotes } from '@/shared/timeseries/indicatorNotes.js';
 import {
   buildIndicatorFilterQueryParams,
   readIndicatorFiltersFromQuery,
@@ -328,10 +334,14 @@ const fatalError = ref('');
 const schema = ref(null);
 const filteredObservationCount = ref(0);
 const chartRecords = ref([]);
-/** Note text of the notes used by chartRecords: { id: { note } } */
+/** Notes marked on chartRecords: { key: { note, type, type_label, scope } } */
 const chartNotesDictionary = ref({});
-/** Table notes (scope = table): shown under the table, without markers */
+/** Notes on all of the indicator's data: shown under the table, without markers */
 const tableNotes = ref([]);
+/** Notes covering every record of this view: shown under the table, without markers */
+const viewNotes = ref([]);
+/** Notes listed without markers: all data, then the whole view */
+const tableUnmarkedNotes = computed(() => unmarkedNotes(tableNotes.value, viewNotes.value));
 const chartMetadata = ref({});
 const activeFilters = ref(null);
 const appliedLayout = ref(null);
@@ -763,6 +773,7 @@ async function commitFiltersAndMaybeLoadTable({ loadTable = false } = {}) {
     chartRecords.value = [];
     chartNotesDictionary.value = {};
     tableNotes.value = [];
+    viewNotes.value = [];
     if (loadTable) layoutApplied.value = false;
     return false;
   }
@@ -779,6 +790,7 @@ async function reloadTableData() {
     chartRecords.value = [];
     chartNotesDictionary.value = {};
     tableNotes.value = [];
+    viewNotes.value = [];
     chartMetadata.value = {};
     return;
   }
@@ -792,11 +804,13 @@ async function reloadTableData() {
     chartMetadata.value = res.metadata || {};
     chartNotesDictionary.value = res.notes || {};
     tableNotes.value = Array.isArray(res.table_notes) ? res.table_notes : [];
+    viewNotes.value = Array.isArray(res.view_notes) ? res.view_notes : [];
   } catch (e) {
     setMessage(e?.response?.data?.message || e?.message || 'Could not load table data.', 'warning');
     chartRecords.value = [];
     chartNotesDictionary.value = {};
     tableNotes.value = [];
+    viewNotes.value = [];
     chartMetadata.value = {};
   } finally {
     tableLoading.value = false;
@@ -973,6 +987,16 @@ onUnmounted(() => {
   font-size: 0.875rem;
   font-weight: 600;
   margin: 0 0 0.5rem;
+}
+
+.indicator-notes__flag {
+  vertical-align: baseline;
+  margin-right: 2px;
+}
+
+.indicator-notes__type {
+  font-weight: 600;
+  margin-right: 2px;
 }
 
 .indicator-notes__table-note {

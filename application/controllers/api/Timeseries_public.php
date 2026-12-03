@@ -174,33 +174,36 @@ class Timeseries_public extends MY_REST_Controller {
 			}
 			$this->load->library('Indicator_data_notes');
 			$footnote_cols = Indicator_data_notes::footnote_column_names($ctx['components']);
-			$built       = $this->Timeseries_mongo_model->build_catalog_chart_records($obs, $ctx['components'], $footnote_cols);
-			$records     = isset($built['records']) && is_array($built['records']) ? $built['records'] : array();
-			$time_bounds = isset($built['time_bounds']) && is_array($built['time_bounds']) ? $built['time_bounds'] : array();
-			$tb_min      = array_key_exists('min', $time_bounds) ? $time_bounds['min'] : null;
-			$tb_max      = array_key_exists('max', $time_bounds) ? $time_bounds['max'] : null;
-			$scanned     = count($obs);
+			$study_notes   = $this->indicator_data_notes->get_notes((int) $ctx['sid']);
+			// Scoped notes can explain a missing value: keep rows without a value until notes are matched.
+			$has_scoped    = Indicator_data_notes::has_scoped($study_notes);
+			$built         = $this->Timeseries_mongo_model->build_catalog_chart_records($obs, $ctx['components'], $footnote_cols, array(
+				'key_columns'  => Indicator_data_notes::key_column_names($ctx['components']),
+				'keep_missing' => $has_scoped,
+			));
+			$records       = isset($built['records']) && is_array($built['records']) ? $built['records'] : array();
+			$scanned       = count($obs);
 
-			// Note text for the notes used by these records, and table notes (shown under every view).
-			$study_notes   = Indicator_data_notes::notes_from_metadata($this->Dataset_model->get_metadata((int) $ctx['sid']));
 			$notes_missing = array();
-			$notes         = Indicator_data_notes::dictionary_for_records($records, $study_notes, $notes_missing);
+			$view_notes    = array();
+			$notes         = $this->indicator_data_notes->attach(
+				$records, $study_notes, $ctx['components'], $has_scoped, $notes_missing, $view_notes
+			);
+			$time_bounds   = $this->_records_time_bounds($records);
 
 			$this->set_response([
 				'status' => 'success',
 				'result' => [
 					'records'     => $records,
 					'notes'       => (object) $notes,
-					'table_notes' => Indicator_data_notes::table_notes($study_notes),
+					'view_notes'  => $view_notes,
+					'table_notes' => $this->indicator_data_notes->dataset_notes($study_notes),
 					'metadata'    => [
 						'source_rows_scanned' => $scanned,
 						'chart_points'        => count($records),
 						'raw_row_limit'       => $maxRaw,
 						'truncated'           => $truncated,
-						'time_bounds'         => array(
-							'min' => $tb_min,
-							'max' => $tb_max,
-						),
+						'time_bounds'         => $time_bounds,
 						'footnote_columns'    => $footnote_cols,
 						'notes_missing'       => $notes_missing,
 					],
@@ -212,40 +215,58 @@ class Timeseries_public extends MY_REST_Controller {
 	}
 
 	/**
-	 * Data notes of an indicator study: footnote columns and note text.
+	 * Data notes of an indicator study.
 	 *
 	 * GET .../data/{idno}/notes
-	 * Cells reference notes by ID in the footnote columns (several separated by ';').
-	 * Result: footnote_columns[], notes[{ id, note, column? }] (cell notes), table_notes[{ id, note }].
+	 * Result: footnote_columns[] (data columns holding note IDs, several separated by ';') and notes[] in display
+	 * order: { id, kind, note_idno, note, type, type_label, scope, dims, time_from, time_to }.
+	 * kind: data (cells whose footnote column holds note_idno; id = note_idno), dataset (all data),
+	 * scoped (rows matching dims and the time range); id is '#<n>' for dataset and scoped notes,
+	 * the same key the chart endpoint uses.
 	 */
 	public function data_notes_get($idno = null)
 	{
 		try {
 			$ctx = $this->_context_from_idno_public($idno);
 			$this->load->library('Indicator_data_notes');
-			$study_notes = Indicator_data_notes::notes_from_metadata($this->Dataset_model->get_metadata((int) $ctx['sid']));
-			$cell_notes = array();
-			foreach ($study_notes as $n) {
-				if (Indicator_data_notes::scope_of($n) !== 'cell' || empty($n['id'])) {
-					continue;
-				}
-				$entry = array('id' => (string) $n['id'], 'note' => isset($n['note']) ? (string) $n['note'] : '');
-				if (!empty($n['column'])) {
-					$entry['column'] = (string) $n['column'];
-				}
-				$cell_notes[] = $entry;
-			}
 			$this->set_response([
 				'status' => 'success',
 				'result' => [
 					'footnote_columns' => Indicator_data_notes::footnote_column_names($ctx['components']),
-					'notes'            => $cell_notes,
-					'table_notes'      => Indicator_data_notes::table_notes($study_notes),
+					'notes'            => $this->indicator_data_notes->list_notes(
+						$this->indicator_data_notes->get_notes((int) $ctx['sid']),
+						$ctx['components']
+					),
 				],
 			], REST_Controller::HTTP_OK);
 		} catch (Exception $e) {
 			$this->_error_response($e);
 		}
+	}
+
+	/**
+	 * Earliest and latest time_period of chart records.
+	 *
+	 * @param array $records
+	 * @return array{min: ?string, max: ?string}
+	 */
+	private function _records_time_bounds(array $records)
+	{
+		$min = null;
+		$max = null;
+		foreach ($records as $r) {
+			$t = isset($r['time_period']) ? (string) $r['time_period'] : '';
+			if ($t === '') {
+				continue;
+			}
+			if ($min === null || strcmp($t, $min) < 0) {
+				$min = $t;
+			}
+			if ($max === null || strcmp($t, $max) > 0) {
+				$max = $t;
+			}
+		}
+		return array('min' => $min, 'max' => $max);
 	}
 
 	/**

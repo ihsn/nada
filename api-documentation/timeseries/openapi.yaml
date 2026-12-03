@@ -148,12 +148,17 @@ paths:
       tags: [Metadata]
       operationId: getNotes
       summary: Get data notes
-      description: Footnote columns in the data hold note IDs (several separated by `;`). This returns those columns, the text of each note, and notes for the whole table.
+      description: >-
+        All notes of the indicator, in display order. A note applies in one of three ways (`kind`):
+        `data` notes are referenced from the data by `note_idno` in a footnote column (several IDs separated by `;`);
+        `dataset` notes apply to all data; `scoped` notes apply to the rows matching `dims` (any listed code of each
+        listed column) and whose period overlaps `time_from`–`time_to`. `type` is a category code such as
+        `METHODOLOGY` or `ANOMALY`.
       parameters:
         - $ref: '#/components/parameters/idno'
       responses:
         '200':
-          description: Footnote columns and note text.
+          description: Footnote columns and the indicator's notes.
           content:
             application/json:
               schema:
@@ -559,10 +564,46 @@ components:
                 properties:
                   id:
                     type: string
+                    description: '`note_idno` for data notes, `#<n>` for dataset and scoped notes (the keys the chart data uses).'
+                    example: '#12'
+                  kind:
+                    type: string
+                    enum: [data, dataset, scoped]
+                  note_idno:
+                    type: string
+                    nullable: true
+                    description: ID used in the footnote columns (data notes only).
+                    example: N1
                   note:
                     type: string
-                  column:
+                    example: Break in series after the 2010 census.
+                  type:
                     type: string
-            table_notes:
-              type: array
-              items: {}
+                    nullable: true
+                    description: Category code; null means general.
+                    example: BREAK_IN_SERIES
+                  type_label:
+                    type: string
+                    example: Break in series
+                  scope:
+                    type: string
+                    description: Readable description of what the note applies to.
+                    example: 'Reference area: Australia (AUS); 2000–2005'
+                  dims:
+                    type: object
+                    nullable: true
+                    description: 'Column => codes; `{}` for dataset notes, null for data notes.'
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    example:
+                      REF_AREA: [AUS]
+                  time_from:
+                    type: string
+                    nullable: true
+                    example: '2000'
+                  time_to:
+                    type: string
+                    nullable: true
+                    example: '2005'

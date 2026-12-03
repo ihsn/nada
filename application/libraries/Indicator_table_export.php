@@ -29,7 +29,7 @@ class Indicator_table_export {
 	 * @param  string $tp_comp    Actual DSD component name for time_period.
 	 * @param  string $time_order 'asc' or 'desc'.
 	 * @param  array  $label_map  [ dim_key => [ code => label ] ].
-	 * @param  array  $options    [ 'title' => ..., 'dataset_title' => ..., 'study_notes' => ..., 'truncated_at' => int|null ]
+	 * @param  array  $options    [ 'title' => ..., 'dataset_title' => ..., 'notes' => dictionary, 'table_notes' => string[], 'truncated_at' => int|null ]
 	 * @return string
 	 */
 	public function build_html(
@@ -47,7 +47,11 @@ class Indicator_table_export {
 
 		$pivot = $this->_build_pivot($records, $row_dims, $col_dims, $tp_comp, $time_order, $label_map, $sort_map);
 
-		$notes = $this->_apply_notes($pivot, isset($options['study_notes']) ? (array) $options['study_notes'] : []);
+		$notes = $this->_apply_notes(
+			$pivot,
+			isset($options['notes']) ? (array) $options['notes'] : [],
+			isset($options['table_notes']) ? (array) $options['table_notes'] : []
+		);
 
 		$title         = isset($options['title'])         ? (string) $options['title']         : '';
 		$dataset_title = isset($options['dataset_title']) ? (string) $options['dataset_title'] : '';
@@ -72,7 +76,7 @@ class Indicator_table_export {
 	 * @param  string $tp_comp
 	 * @param  string $time_order
 	 * @param  array  $label_map
-	 * @param  array  $options    [ 'dataset_title' => ..., 'study_notes' => ..., 'truncated_at' => int|null ]
+	 * @param  array  $options    [ 'dataset_title' => ..., 'notes' => dictionary, 'table_notes' => string[], 'truncated_at' => int|null ]
 	 * @return string  Raw XLSX bytes.
 	 */
 	public function build_xlsx(
@@ -90,7 +94,11 @@ class Indicator_table_export {
 
 		$pivot = $this->_build_pivot($records, $row_dims, $col_dims, $tp_comp, $time_order, $label_map, $sort_map);
 
-		$notes = $this->_apply_notes($pivot, isset($options['study_notes']) ? (array) $options['study_notes'] : []);
+		$notes = $this->_apply_notes(
+			$pivot,
+			isset($options['notes']) ? (array) $options['notes'] : [],
+			isset($options['table_notes']) ? (array) $options['table_notes'] : []
+		);
 
 		$dataset_title = isset($options['dataset_title']) ? (string) $options['dataset_title'] : '';
 		return $this->_render_xlsx(
@@ -163,8 +171,23 @@ class Indicator_table_export {
 		}
 		$CI->load->library('Indicator_data_notes');
 		$footnote_cols = Indicator_data_notes::footnote_column_names($components);
-		$built = $CI->Timeseries_mongo_model->build_catalog_chart_records($obs, $components, $footnote_cols);
+		$study_notes = $CI->indicator_data_notes->get_notes((int) $sid);
+		$has_scoped = Indicator_data_notes::has_scoped($study_notes);
+		$built = $CI->Timeseries_mongo_model->build_catalog_chart_records($obs, $components, $footnote_cols, [
+			'key_columns'  => Indicator_data_notes::key_column_names($components),
+			'keep_missing' => $has_scoped,
+		]);
 		$records = isset($built['records']) && is_array($built['records']) ? $built['records'] : [];
+		$notes_missing = [];
+		$view_notes = [];
+		$note_dictionary = $CI->indicator_data_notes->attach(
+			$records, $study_notes, $components, $has_scoped, $notes_missing, $view_notes
+		);
+		// Listed under the table: notes on all data, then notes that cover every cell of this export.
+		$table_notes = [];
+		foreach (array_merge($CI->indicator_data_notes->dataset_notes($study_notes), $view_notes) as $tn) {
+			$table_notes[] = $tn['note'];
+		}
 
 		$row_dims = $this->_decode_dim_list(isset($query['table_rows']) ? $query['table_rows'] : '');
 		$col_dims = $this->_decode_dim_list(isset($query['table_cols']) ? $query['table_cols'] : '');
@@ -180,7 +203,8 @@ class Indicator_table_export {
 		$options = [
 			'dataset_title' => (string) $dataset_title,
 			'truncated_at'  => $truncated ? $max_rows : null,
-			'study_notes'   => Indicator_data_notes::notes_from_metadata($CI->Dataset_model->get_metadata((int) $sid)),
+			'notes'         => $note_dictionary,
+			'table_notes'   => $table_notes,
 		];
 		$safe_idno = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) $idno);
 		$format = strtolower(trim(isset($query['format']) ? (string) $query['format'] : ''));
@@ -396,23 +420,17 @@ class Indicator_table_export {
 	 * row['markers'][col_key] = number[], row['noted_missing'][col_key] = true.
 	 *
 	 * @param array $pivot       from _build_pivot (body_sections modified in place)
-	 * @param array $study_notes study data_notes
+	 * @param array $dictionary  Indicator_data_notes::attach() result: key (note_idno or '#<id>') => { note, … }
+	 * @param array $table_notes note texts listed under the table without markers
 	 * @return array { table_notes: string[], notes: [ { number, text } ] }
 	 */
-	private function _apply_notes(array &$pivot, array $study_notes)
+	private function _apply_notes(array &$pivot, array $dictionary, array $table_notes)
 	{
 		$text_by_id = [];
-		$table_notes = [];
-		foreach ($study_notes as $n) {
-			if (!is_array($n)) continue;
-			$id = isset($n['id']) ? trim((string) $n['id']) : '';
-			$note = isset($n['note']) ? trim((string) $n['note']) : '';
-			if (isset($n['scope']) && strtolower(trim((string) $n['scope'])) === 'table') {
-				if ($note !== '') $table_notes[] = $note;
-				continue;
-			}
-			if ($id !== '') $text_by_id[$id] = $note;
+		foreach ($dictionary as $id => $n) {
+			$text_by_id[(string) $id] = is_array($n) && isset($n['note']) ? trim((string) $n['note']) : '';
 		}
+		$table_notes = array_values(array_filter(array_map('trim', array_map('strval', $table_notes)), 'strlen'));
 
 		$number_by_id = [];
 		$order = [];

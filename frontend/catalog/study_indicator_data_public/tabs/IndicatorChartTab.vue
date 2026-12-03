@@ -209,9 +209,15 @@
                     </div>
                     <div v-if="!chartLoading && chartNoteTextLines(chartModel).length" class="chart-notes" role="note" aria-label="Notes">
                       <div class="chart-notes__title">Notes</div>
-                      <p v-for="(tn, i) in chartTableNotes" :key="'tn-' + i" class="chart-notes__table-note">{{ tn.note }}</p>
+                      <p v-for="(tn, i) in chartUnmarkedNotes" :key="'tn-' + i" class="chart-notes__table-note">
+                        <v-icon v-if="noteFlag(tn)" size="x-small" :color="noteFlag(tn).color" class="chart-notes__flag">{{ noteFlag(tn).icon }}</v-icon>
+                        <span v-if="noteTypeLabel(tn)" class="chart-notes__type">{{ noteTypeLabel(tn) }}:</span>
+                        {{ tn.note }}
+                      </p>
                       <ol v-if="chartModel.notes.length" class="chart-notes__items">
                         <li v-for="n in chartModel.notes" :key="n.number" :value="n.number">
+                          <v-icon v-if="n.flag" size="x-small" :color="n.flag.color" class="chart-notes__flag">{{ n.flag.icon }}</v-icon>
+                          <span v-if="n.typeLabel" class="chart-notes__type">{{ n.typeLabel }}:</span>
                           <span v-if="!n.missing">{{ n.text }}</span>
                           <span v-else class="text-medium-emphasis">{{ CHART_NOTE_MISSING_TEXT }}</span>
                         </li>
@@ -373,7 +379,17 @@ import debounce from 'lodash/debounce';
 import Chart from 'chart.js/auto';
 import { useAppConfig } from '@/shared/composables/useAppConfig';
 import { buildIndicatorChartSubtitle } from '@/shared/timeseries/indicatorFilterContext.js';
-import { cellNoteIds, createNoteNumbering, formatMarkers, noteLines } from '@/shared/timeseries/indicatorNotes.js';
+import {
+  applyChartFlags,
+  categoryFlag,
+  cellNoteIds,
+  createNoteNumbering,
+  formatMarkers,
+  noteFlag,
+  noteLines,
+  noteTypeLabel,
+  unmarkedNotes,
+} from '@/shared/timeseries/indicatorNotes.js';
 import { usePublicTimeseriesApi } from '../composables/usePublicTimeseriesApi';
 import IndicatorFilterSidebar from '../components/IndicatorFilterSidebar.vue';
 import IndicatorTimeFilterPanel from '../components/IndicatorTimeFilterPanel.vue';
@@ -456,10 +472,14 @@ const schema = ref(null);
 const filteredObservationCount = ref(0);
 /** Chart-ready rows from GET …/data/{idno}/chart (server aggregation). */
 const chartRecords = ref([]);
-/** Note text of the notes used by chartRecords: { id: { note } } */
+/** Notes marked on chartRecords: { key: { note, type, type_label, scope } } */
 const chartNotesDictionary = ref({});
-/** Table notes (scope = table): shown under the chart, without markers */
+/** Notes on all of the indicator's data: shown under the chart, without markers */
 const chartTableNotes = ref([]);
+/** Notes covering every record of this view: shown under the chart, without markers */
+const chartViewNotes = ref([]);
+/** Notes listed without markers: all data, then the whole view */
+const chartUnmarkedNotes = computed(() => unmarkedNotes(chartTableNotes.value, chartViewNotes.value));
 const chartMetadata = ref({});
 /** URL query `chart`: auto | line | column | hbar (`bar` / `columns` are accepted for older URLs and mapped to column) */
 const VALID_CHART_TYPES = ['auto', 'line', 'column', 'hbar'];
@@ -1069,6 +1089,7 @@ function clearCatalogData() {
   chartRecords.value = [];
   chartNotesDictionary.value = {};
   chartTableNotes.value = [];
+  chartViewNotes.value = [];
   chartMetadata.value = {};
 }
 
@@ -1288,6 +1309,7 @@ function buildChartExportPayload() {
     metadata: chartMetadata.value,
     records: buildChartExportRowsForFile(),
     notes: chartNotesDictionary.value,
+    view_notes: chartViewNotes.value,
     table_notes: chartTableNotes.value,
   };
 }
@@ -1625,22 +1647,31 @@ const chartNotesByPoint = computed(() => {
 });
 
 /**
- * Number the notes of the plotted points (category, then series) into `ds.noteMarkers` and return the model
- * with `notes`, the list for the view. Notes on values without data are not listed (the Table tab shows them).
+ * Number the notes of the plotted points (category, then series) into `ds.noteMarkers`, flag points whose notes
+ * have a flagged category (e.g. Anomaly) in `ds.noteFlags`, and return the model with `notes`, the list for the
+ * view. Notes on values without data are not listed (the Table tab shows them).
  */
 function attachChartNotes(model) {
   if (!model) return model;
-  const numbering = createNoteNumbering(chartNotesDictionary.value);
+  const dictionary = chartNotesDictionary.value;
+  const numbering = createNoteNumbering(dictionary);
   const len = Math.max(0, ...model.datasets.map((ds) => (ds.noteIds || []).length));
-  for (const ds of model.datasets) ds.noteMarkers = (ds.noteIds || []).map(() => []);
+  for (const ds of model.datasets) {
+    ds.noteMarkers = (ds.noteIds || []).map(() => []);
+    ds.noteFlags = (ds.noteIds || []).map(() => null);
+  }
   for (let i = 0; i < len; i++) {
     for (const ds of model.datasets) {
       const ids = ds.noteIds && ds.noteIds[i];
       const point = ds.data ? ds.data[i] : null;
       if (point == null) continue; // no value plotted here
-      if (ids && ids.length) ds.noteMarkers[i] = numbering.markers(ids);
+      if (ids && ids.length) {
+        ds.noteMarkers[i] = numbering.markers(ids);
+        ds.noteFlags[i] = categoryFlag(ids, dictionary);
+      }
     }
   }
+  applyChartFlags(model.datasets, model.type === 'column' || model.type === 'hbar');
   return { ...model, notes: numbering.list() };
 }
 
@@ -1791,9 +1822,10 @@ const CHART_NOTE_MISSING_TEXT = 'No text available for this note.';
 /** Lines of the notes block under the plot (inside the chart container, so embeds include it). Used to size the container. */
 function chartNoteTextLines(model) {
   if (!model) return [];
-  const lines = chartTableNotes.value.map((tn) => String(tn.note));
+  const typed = (label, text) => (label ? `${label}: ${text}` : text);
+  const lines = chartUnmarkedNotes.value.map((tn) => typed(noteTypeLabel(tn), String(tn.note)));
   for (const n of model.notes || []) {
-    lines.push(`${n.number}. ${n.missing ? CHART_NOTE_MISSING_TEXT : n.text}`);
+    lines.push(`${n.number}. ${typed(n.typeLabel, n.missing ? CHART_NOTE_MISSING_TEXT : n.text)}`);
   }
   return lines;
 }
@@ -2095,6 +2127,8 @@ async function renderOrUpdateChart() {
               let line = item.dataset.label ? `${item.dataset.label}: ${item.formattedValue}` : item.formattedValue;
               const nums = item.dataset.noteMarkers && item.dataset.noteMarkers[item.dataIndex];
               if (nums && nums.length) line += `  [${formatMarkers(nums)}]`;
+              const flag = item.dataset.noteFlags && item.dataset.noteFlags[item.dataIndex];
+              if (flag) line += `  \u25C6 ${flag.label}`;
               return line;
             },
             footer(items) {
@@ -2271,6 +2305,7 @@ async function reloadChart() {
     chartRecords.value = [];
     chartNotesDictionary.value = {};
     chartTableNotes.value = [];
+    chartViewNotes.value = [];
     chartMetadata.value = {};
     chartLoading.value = false;
     return;
@@ -2285,11 +2320,13 @@ async function reloadChart() {
     chartMetadata.value = res.metadata || {};
     chartNotesDictionary.value = res.notes || {};
     chartTableNotes.value = Array.isArray(res.table_notes) ? res.table_notes : [];
+    chartViewNotes.value = Array.isArray(res.view_notes) ? res.view_notes : [];
   } catch (e) {
     setMessage(e?.response?.data?.message || e?.message || 'Could not load chart data.', 'warning');
     chartRecords.value = [];
     chartNotesDictionary.value = {};
     chartTableNotes.value = [];
+    chartViewNotes.value = [];
     chartMetadata.value = {};
   } finally {
     chartLoading.value = false;
@@ -2996,6 +3033,16 @@ onMounted(() => {
   font-size: 0.8125rem;
   font-weight: 600;
   margin-bottom: 0.5rem;
+}
+
+.chart-notes__flag {
+  vertical-align: baseline;
+  margin-right: 2px;
+}
+
+.chart-notes__type {
+  font-weight: 600;
+  margin-right: 2px;
 }
 
 .chart-notes__table-note {

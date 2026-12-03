@@ -1,18 +1,45 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
+require_once APPPATH . 'libraries/Indicator_notes_service.php';
+
 /**
- * Cell and table notes for indicator studies (published from the Metadata Editor).
+ * Data notes on indicator charts, tables and the notes API (notes from table indicator_notes, published from
+ * the Metadata Editor; see Indicator_notes_service for the three kinds of note).
  *
- * - Data: footnote columns (DSD component metadata.display_role = footnote) hold note IDs, several separated by ';'.
- * - Metadata: study `data_notes` holds the text once per note: { id, note, scope?, column? }.
- *   scope 'table' notes apply to the whole indicator and are shown under every chart and table.
+ * - Cell notes: footnote columns (DSD component metadata.display_role = footnote) hold note IDs, several
+ *   separated by ';'. Chart records carry them as notes[COLUMN] = [note_idno…].
+ * - Scoped notes matching a record: notes._matched = ['#<id>'…]. A scoped note matching every record of a
+ *   view is listed once in view_notes instead.
+ * - Notes on all data (dataset notes) are listed under every view (table_notes).
  *
- * Mirrors the editor's Indicator_data_notes (display subset).
+ * The chart response mirrors the editor's (Indicator_dsd_model::attach_chart_notes): dictionary keys are
+ * note_idno for cell notes and '#<id>' for scoped notes; entries are { note, type, type_label, scope }.
  */
 class Indicator_data_notes {
 
 	const ID_SEPARATOR = ';';
+
+	/** Key of record notes holding the scoped notes that match the record. */
+	const MATCHED_KEY = '_matched';
+
+	/** Note type codelist (optional; agency NADA). */
+	const TYPE_CODELIST_AGENCY = 'NADA';
+
+	/** @var CI_Controller */
+	protected $ci;
+
+	/** @var array|null code => label */
+	protected $type_labels = null;
+
+	public function __construct()
+	{
+		$this->ci =& get_instance();
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Footnote columns                                                    */
+	/* ------------------------------------------------------------------ */
 
 	/**
 	 * Split a footnote cell into unique, trimmed note IDs (order kept).
@@ -60,13 +87,6 @@ class Indicator_data_notes {
 		return $names;
 	}
 
-	/** 'table' or 'cell' (default) for a data_notes entry. */
-	public static function scope_of(array $note)
-	{
-		$s = isset($note['scope']) ? strtolower(trim((string) $note['scope'])) : '';
-		return $s === 'table' ? 'table' : 'cell';
-	}
-
 	/**
 	 * Notes per footnote column for one observation: { column => ids[] } (non-empty columns only).
 	 *
@@ -89,76 +109,321 @@ class Indicator_data_notes {
 		return $out;
 	}
 
+	/* ------------------------------------------------------------------ */
+	/* Notes of a study                                                    */
+	/* ------------------------------------------------------------------ */
+
 	/**
-	 * Study data_notes from decoded study metadata.
-	 *
-	 * @param array|null $metadata
-	 * @return array
+	 * @param int $sid
+	 * @return array rows from indicator_notes (dims decoded)
 	 */
-	public static function notes_from_metadata($metadata)
+	public function get_notes($sid)
 	{
-		if (!is_array($metadata) || empty($metadata['data_notes']) || !is_array($metadata['data_notes'])) {
-			return array();
+		$this->ci->load->model('Indicator_notes_model');
+		return $this->ci->Indicator_notes_model->get_all((int) $sid);
+	}
+
+	/** True when any note is scoped (rows must then be matched, including rows without a value). */
+	public static function has_scoped(array $notes)
+	{
+		foreach ($notes as $n) {
+			if (Indicator_notes_service::kind_of($n) === Indicator_notes_service::KIND_SCOPED) {
+				return true;
+			}
 		}
-		return array_values(array_filter($metadata['data_notes'], 'is_array'));
+		return false;
+	}
+
+	/** Names of the columns scoped notes can use (for build_catalog_chart_records key_columns). */
+	public static function key_column_names(array $components)
+	{
+		$out = array();
+		foreach (Indicator_notes_service::key_columns_from_components($components) as $info) {
+			$out[] = $info['name'];
+		}
+		return $out;
 	}
 
 	/**
-	 * Dictionary of the notes used by chart records: { id => { note, column? } }; ids without text in $missing.
+	 * Attach notes to chart records and return the dictionary of the notes used.
 	 *
-	 * @param array $records chart records with optional `notes` { column => ids[] }
-	 * @param array $notes   study data_notes
-	 * @param array $missing set to used ids not defined in data_notes
-	 * @return array
+	 * Records come from Timeseries_mongo_model::build_catalog_chart_records with key_columns set: `notes` holds the
+	 * footnote IDs, `_dims` / `_range` are used for matching and removed here.
+	 * - Scoped notes matching a record: notes._matched = ['#<id>'…].
+	 * - A scoped note that matches every record (and there is more than one) goes to $view_notes instead.
+	 * - With $drop_unnoted_missing, records without a value and without any note are removed.
+	 *
+	 * @param array $records    modified in place (re-indexed)
+	 * @param array $notes      get_notes()
+	 * @param array $components data_structure_components rows (labels for scope descriptions)
+	 * @param bool  $drop_unnoted_missing
+	 * @param array $missing    set: note IDs used in the data without a note
+	 * @param array $view_notes set: [ { id, note, type, type_label, scope } ]
+	 * @return array dictionary key => { note, type, type_label, scope }
 	 */
-	public static function dictionary_for_records(array $records, array $notes, &$missing)
+	public function attach(array &$records, array $notes, array $components, $drop_unnoted_missing, &$missing, &$view_notes)
 	{
 		$missing = array();
-		$used = array();
-		foreach ($records as $r) {
-			if (empty($r['notes']) || !is_array($r['notes'])) {
-				continue;
+		$view_notes = array();
+
+		$by_idno = array();
+		$by_id = array();
+		foreach ($notes as $n) {
+			$by_id[(int) $n['id']] = $n;
+			if (Indicator_notes_service::kind_of($n) === Indicator_notes_service::KIND_DATA && $n['note_idno'] !== null) {
+				$by_idno[(string) $n['note_idno']] = $n;
 			}
-			foreach ($r['notes'] as $ids) {
-				foreach ((array) $ids as $id) {
-					$used[(string) $id] = true;
+		}
+		$matcher = Indicator_notes_service::build_matcher($notes);
+
+		$used_idno = array();
+		$kept = array();
+		$match_count = array();
+		foreach ($records as $rec) {
+			$dims = isset($rec['_dims']) && is_array($rec['_dims']) ? $rec['_dims'] : array();
+			$range = isset($rec['_range']) ? $rec['_range'] : null;
+			unset($rec['_dims'], $rec['_range']);
+
+			if (!empty($rec['notes'])) {
+				foreach ($rec['notes'] as $ids) {
+					foreach ((array) $ids as $id) {
+						$used_idno[(string) $id] = true;
+					}
 				}
 			}
-		}
-		$dictionary = array();
-		foreach ($notes as $n) {
-			$id = isset($n['id']) ? trim((string) $n['id']) : '';
-			if ($id === '' || !isset($used[$id])) {
+			$matched = !empty($matcher) ? Indicator_notes_service::match_row($matcher, $dims, $range) : array();
+			$no_value = !isset($rec['observation_value']) || $rec['observation_value'] === null || $rec['observation_value'] === '';
+			if ($drop_unnoted_missing && $no_value && empty($rec['notes']) && empty($matched)) {
 				continue;
 			}
-			$entry = array('note' => isset($n['note']) ? (string) $n['note'] : '');
-			if (!empty($n['column'])) {
-				$entry['column'] = (string) $n['column'];
+			foreach ($matched as $id) {
+				$match_count[$id] = isset($match_count[$id]) ? $match_count[$id] + 1 : 1;
 			}
-			$dictionary[$id] = $entry;
+			$rec['_matched_ids'] = $matched;
+			$kept[] = $rec;
 		}
-		foreach (array_keys($used) as $id) {
-			if (!isset($dictionary[$id])) {
-				$missing[] = (string) $id;
+
+		// Scoped notes that cover every record are listed once for the view instead of marking every cell.
+		$n_records = count($kept);
+		$whole_view = array();
+		foreach ($match_count as $id => $count) {
+			if ($n_records > 1 && $count === $n_records) {
+				$whole_view[$id] = true;
 			}
 		}
+
+		$columns = empty($match_count) ? array() : $this->scope_columns($components, $notes);
+		$dictionary = array();
+		foreach ($kept as $i => $rec) {
+			$keys = array();
+			foreach ($rec['_matched_ids'] as $id) {
+				if (isset($whole_view[$id])) {
+					continue;
+				}
+				$keys[] = '#' . $id;
+				if (!isset($dictionary['#' . $id])) {
+					$dictionary['#' . $id] = $this->entry($by_id[$id], $columns);
+				}
+			}
+			unset($kept[$i]['_matched_ids']);
+			if (!empty($keys)) {
+				if (!isset($kept[$i]['notes'])) {
+					$kept[$i]['notes'] = array();
+				}
+				$kept[$i]['notes'][self::MATCHED_KEY] = $keys;
+			}
+		}
+		foreach ($notes as $n) {
+			if (isset($whole_view[(int) $n['id']])) {
+				$view_notes[] = array_merge(array('id' => '#' . $n['id']), $this->entry($n, $columns));
+			}
+		}
+		foreach (array_keys($used_idno) as $idno) {
+			$idno = (string) $idno;
+			if (isset($by_idno[$idno])) {
+				$dictionary[$idno] = $this->entry($by_idno[$idno], $columns);
+			} else {
+				$missing[] = $idno;
+			}
+		}
+
+		$records = $kept;
 		return $dictionary;
 	}
 
 	/**
-	 * Table notes (scope = table) in data_notes order: [ { id, note } ].
+	 * Notes on all data (shown under every chart and table): [ { id, note, type, type_label } ].
 	 *
-	 * @param array $notes study data_notes
+	 * @param array $notes get_notes()
 	 * @return array
 	 */
-	public static function table_notes(array $notes)
+	public function dataset_notes(array $notes)
 	{
 		$out = array();
 		foreach ($notes as $n) {
-			if (self::scope_of($n) === 'table' && isset($n['note']) && trim((string) $n['note']) !== '') {
-				$out[] = array('id' => isset($n['id']) ? (string) $n['id'] : '', 'note' => (string) $n['note']);
+			if (Indicator_notes_service::kind_of($n) !== Indicator_notes_service::KIND_DATASET) {
+				continue;
 			}
+			$type = Indicator_notes_service::normalize_type($n['type']);
+			$out[] = array(
+				'id' => '#' . $n['id'],
+				'note' => (string) $n['note'],
+				'type' => $type,
+				'type_label' => $this->type_label($type),
+			);
 		}
 		return $out;
+	}
+
+	/**
+	 * All notes of a study for the public notes API, in display order.
+	 *
+	 * @param array $notes      get_notes()
+	 * @param array $components data_structure_components rows
+	 * @return array [ { id, kind, note_idno, note, type, type_label, scope, dims, time_from, time_to } ]
+	 */
+	public function list_notes(array $notes, array $components)
+	{
+		$columns = $this->scope_columns($components, $notes);
+		$out = array();
+		foreach ($notes as $n) {
+			$kind = Indicator_notes_service::kind_of($n);
+			$out[] = array_merge(
+				array(
+					'id' => $kind === Indicator_notes_service::KIND_DATA ? (string) $n['note_idno'] : '#' . $n['id'],
+					'kind' => $kind,
+					'note_idno' => $n['note_idno'],
+				),
+				$this->entry($n, $columns),
+				array(
+					'dims' => is_array($n['dims']) ? (object) $n['dims'] : null,
+					'time_from' => $n['time_from'],
+					'time_to' => $n['time_to'],
+				)
+			);
+		}
+		return $out;
+	}
+
+	/** Dictionary entry for a note. */
+	protected function entry(array $n, array $columns)
+	{
+		$type = Indicator_notes_service::normalize_type($n['type']);
+		return array(
+			'note' => (string) $n['note'],
+			'type' => $type,
+			'type_label' => $this->type_label($type),
+			'scope' => Indicator_notes_service::describe_scope($n, $columns),
+		);
+	}
+
+	/**
+	 * Key columns with the labels of the codes that scoped notes use (for scope descriptions).
+	 *
+	 * @param array $components
+	 * @param array $notes
+	 * @return array see Indicator_notes_service::key_columns_from_components()
+	 */
+	protected function scope_columns(array $components, array $notes)
+	{
+		$columns = Indicator_notes_service::key_columns_from_components($components);
+		$codes_by_col = array();
+		foreach ($notes as $n) {
+			if (Indicator_notes_service::kind_of($n) !== Indicator_notes_service::KIND_SCOPED) {
+				continue;
+			}
+			foreach ($n['dims'] as $col => $codes) {
+				foreach ((array) $codes as $code) {
+					$codes_by_col[strtoupper($col)][(string) $code] = true;
+				}
+			}
+		}
+		if (empty($codes_by_col)) {
+			return $columns;
+		}
+		$codelist_by_col = array();
+		foreach ($components as $c) {
+			if (is_array($c) && !empty($c['name']) && !empty($c['codelist_id'])) {
+				$codelist_by_col[strtoupper((string) $c['name'])] = (int) $c['codelist_id'];
+			}
+		}
+		$this->ci->load->model('Codelist_item_model');
+		foreach ($codes_by_col as $col => $codes) {
+			if (!isset($columns[$col]) || empty($codelist_by_col[$col])) {
+				continue;
+			}
+			try {
+				$items = $this->ci->Codelist_item_model->get_items_map_by_codes($codelist_by_col[$col], array_keys($codes));
+			} catch (Throwable $e) {
+				log_message('error', 'Indicator_data_notes: code labels for ' . $col . ': ' . $e->getMessage());
+				continue;
+			}
+			foreach ($items as $code => $item) {
+				if (isset($item['title']) && trim((string) $item['title']) !== '') {
+					$columns[$col]['codes'][$code] = trim((string) $item['title']);
+				}
+			}
+		}
+		return $columns;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Note types                                                          */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Labels from the NADA:CL_NOTE_TYPE codelist (latest version), when it exists. Never throws.
+	 *
+	 * @return array code => label
+	 */
+	public function get_type_labels()
+	{
+		if ($this->type_labels !== null) {
+			return $this->type_labels;
+		}
+		$this->type_labels = array();
+		try {
+			if (!$this->ci->db->table_exists('codelists')) {
+				return $this->type_labels;
+			}
+			$this->ci->load->model('Codelist_model');
+			$this->ci->load->model('Codelist_item_model');
+			$codelist = $this->ci->Codelist_model->get_codelist_by_name(Indicator_notes_service::TYPE_CODELIST_NAME, self::TYPE_CODELIST_AGENCY);
+			if (!$codelist) {
+				return $this->type_labels;
+			}
+			foreach ($this->ci->Codelist_item_model->get_items_by_codelist((int) $codelist['id'], false) as $item) {
+				$code = Indicator_notes_service::normalize_type(isset($item['code']) ? $item['code'] : '');
+				if ($code !== null) {
+					$title = isset($item['title']) ? trim((string) $item['title']) : '';
+					$this->type_labels[$code] = $title !== '' ? $title : $code;
+				}
+			}
+		} catch (Throwable $e) {
+			log_message('error', 'Indicator_data_notes: could not read ' . Indicator_notes_service::TYPE_CODELIST_NAME . ': ' . $e->getMessage());
+		}
+		return $this->type_labels;
+	}
+
+	/**
+	 * Label of a type code: the codelist label, else the built-in label, else the code. Empty type => GENERAL.
+	 *
+	 * @param string|null $type
+	 * @return string
+	 */
+	public function type_label($type)
+	{
+		$type = Indicator_notes_service::normalize_type($type);
+		if ($type === null) {
+			$type = Indicator_notes_service::TYPE_DEFAULT;
+		}
+		$labels = $this->get_type_labels();
+		if (isset($labels[$type])) {
+			return $labels[$type];
+		}
+		if (isset(Indicator_notes_service::$default_types[$type])) {
+			return Indicator_notes_service::$default_types[$type][0];
+		}
+		return $type;
 	}
 }

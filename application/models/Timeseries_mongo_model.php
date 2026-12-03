@@ -2182,10 +2182,17 @@ class Timeseries_mongo_model extends CI_Model {
 	 *
 	 * @param array $public_observations List of assoc arrays (post strip + append_public_observation_timeseries_fields)
 	 * @param array $components          data_structure_components rows
+	 * @param array $footnote_columns    footnote column names (record `notes` = { column => ids[] })
+	 * @param array $options             key_columns: column names copied to `_dims` (upper name => code) with the period
+	 *                                   in `_range` {start, end}, for matching scoped notes (Indicator_data_notes::attach
+	 *                                   removes both); keep_missing: keep observations without a numeric value
 	 * @return array{records: array<int, array<string, mixed>>, time_bounds: array{min: ?string, max: ?string}}
 	 */
-	public function build_catalog_chart_records(array $public_observations, array $components, array $footnote_columns = array())
+	public function build_catalog_chart_records(array $public_observations, array $components, array $footnote_columns = array(), array $options = array())
 	{
+		$key_columns  = isset($options['key_columns']) && is_array($options['key_columns']) ? $options['key_columns'] : array();
+		$keep_missing = !empty($options['keep_missing']);
+
 		$geoName = $this->get_component_name_for_column_type($components, 'geography');
 		$freqName = $this->get_component_name_for_column_type($components, 'periodicity');
 		$tpName  = $this->get_component_name_for_column_type($components, 'time_period');
@@ -2250,7 +2257,7 @@ class Timeseries_mongo_model extends CI_Model {
 			$row_notes = !empty($footnote_columns) ? Indicator_data_notes::row_notes($row, $footnote_columns) : array();
 			$ov = $row[$ovName];
 			if ($ov === null || $ov === '' || !is_numeric($ov)) {
-				if (empty($row_notes)) {
+				if (empty($row_notes) && !$keep_missing) {
 					continue;
 				}
 				$val = null;
@@ -2269,6 +2276,16 @@ class Timeseries_mongo_model extends CI_Model {
 			}
 			if (!empty($row_notes)) {
 				$dedupe[$k]['notes'] = $row_notes;
+			}
+			if (!empty($key_columns)) {
+				$dims = array();
+				foreach ($key_columns as $kc) {
+					if (isset($row[$kc]) && $row[$kc] !== '' && !is_array($row[$kc])) {
+						$dims[strtoupper((string) $kc)] = (string) $row[$kc];
+					}
+				}
+				$dedupe[$k]['_dims']  = $dims;
+				$dedupe[$k]['_range'] = $this->catalog_chart_period_range($row, $time_period);
 			}
 		}
 
@@ -2309,6 +2326,32 @@ class Timeseries_mongo_model extends CI_Model {
 				'max' => $maxT,
 			),
 		);
+	}
+
+	/**
+	 * First and last day of an observation's period: the time period as written (2020, 2020-Q3, …), else the
+	 * stored period_start / period_end (end exclusive). Null when neither is usable.
+	 *
+	 * @param array  $row         public observation
+	 * @param string $time_period record time_period
+	 * @return array{start: string, end: string}|null
+	 */
+	private function catalog_chart_period_range(array $row, $time_period)
+	{
+		if (!class_exists('Indicator_notes_service', false)) {
+			require_once APPPATH . 'libraries/Indicator_notes_service.php';
+		}
+		$range = Indicator_notes_service::parse_period($time_period);
+		if ($range !== null) {
+			return $range;
+		}
+		$start = isset($row['period_start']) ? substr((string) $row['period_start'], 0, 10) : '';
+		$end   = isset($row['period_end']) ? substr((string) $row['period_end'], 0, 10) : '';
+		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
+			return null;
+		}
+		$last = date('Y-m-d', strtotime($end . ' -1 day'));
+		return array('start' => $start, 'end' => $last >= $start ? $last : $start);
 	}
 
 	// -------------------------------------------------------------------------

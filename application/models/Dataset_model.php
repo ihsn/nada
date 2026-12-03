@@ -2433,6 +2433,14 @@ class Dataset_model extends CI_Model {
 			log_message('error', 'Dataset_model::delete indicator Mongo cleanup failed for sid=' . $id . ': ' . $e->getMessage());
 		}
 
+		// Indicator data notes (the foreign key cascade also removes them where surveys is InnoDB).
+		try {
+			$this->load->model('Indicator_notes_model');
+			$this->Indicator_notes_model->delete_all((int) $id);
+		} catch (Throwable $e) {
+			log_message('error', 'Dataset_model::delete indicator notes cleanup failed for sid=' . $id . ': ' . $e->getMessage());
+		}
+
 		$this->delete_storage_folder($id);
 
 		$this->db->where('id', $id); 

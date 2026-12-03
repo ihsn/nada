@@ -58,11 +58,21 @@
               v-for="col in model.leafColumns"
               :key="col.key"
               class="indicator-pivot-table__cell"
-              :class="{ 'indicator-pivot-table__cell--group-start': col.groupStart }"
+              :class="[
+                { 'indicator-pivot-table__cell--group-start': col.groupStart },
+                cellFlag(row, col.key) ? 'indicator-pivot-table__cell--flag-' + cellFlag(row, col.key).key : '',
+              ]"
             >
               <span v-if="cellMarkers(row, col.key).length" class="indicator-pivot-table__noted">
-                {{ row.cells[col.key] }}<sup class="indicator-pivot-table__marker">{{ cellMarkers(row, col.key).join(',') }}</sup>
+                <v-icon
+                  v-if="cellFlag(row, col.key)"
+                  size="x-small"
+                  :color="cellFlag(row, col.key).color"
+                  :aria-label="cellFlag(row, col.key).label"
+                  class="indicator-pivot-table__flag"
+                >{{ cellFlag(row, col.key).icon }}</v-icon>{{ row.cells[col.key] }}<sup class="indicator-pivot-table__marker">{{ cellMarkers(row, col.key).join(',') }}</sup>
                 <v-tooltip activator="parent" location="bottom" max-width="420">
+                  <div v-if="cellFlag(row, col.key)" class="font-weight-bold">{{ cellFlag(row, col.key).label }}</div>
                   <div v-for="line in noteLines(cellMarkers(row, col.key), notes, missingNoteText)" :key="line">{{ line }}</div>
                 </v-tooltip>
               </span>
@@ -101,7 +111,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  /** Notes list of the view (applyPivotNotes); rows carry `noteMarkers: { colKey: number[] }`. */
+  /**
+   * Notes list of the view (applyPivotNotes); rows carry `noteMarkers: { colKey: number[] }` and
+   * `noteFlags: { colKey: flag }` for cells with a flagged note category (e.g. Anomaly).
+   */
   notes: {
     type: Array,
     default: () => [],
@@ -112,6 +125,10 @@ const missingNoteText = 'No text available for this note.';
 
 function cellMarkers(row, colKey) {
   return (row.noteMarkers && row.noteMarkers[colKey]) || [];
+}
+
+function cellFlag(row, colKey) {
+  return (row.noteFlags && row.noteFlags[colKey]) || null;
 }
 
 const cornerIsEmpty = computed(() => !String(props.cornerHeaderTitle ?? '').trim());
@@ -209,6 +226,16 @@ function sectionIndent(depth) {
 .indicator-pivot-table__noted {
   cursor: help;
   border-bottom: 1px dotted rgba(var(--v-theme-on-surface), 0.4);
+}
+
+.indicator-pivot-table__flag {
+  margin-right: 2px;
+  vertical-align: baseline;
+}
+
+/* Flagged values (note category Anomaly): tinted so it reads in light and dark themes. */
+.indicator-pivot-table__cell--flag-anomaly {
+  background-color: rgba(230, 81, 0, 0.14);
 }
 
 .indicator-pivot-table__marker {
