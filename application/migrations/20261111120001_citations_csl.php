@@ -44,7 +44,7 @@ class Migration_Citations_csl extends MY_Migration {
 
 	/** Citation flags seeded into the codelist: code => title (codes are the values already stored) */
 	private $flags = array(
-		'ds_unclear'     => 'Unclear related dataset',
+		'ds_unclear'     => 'Unclear related study',
 		'incomplete'     => 'Incomplete',
 		'tobe_checked'   => 'To be checked',
 		'duplicate'      => 'Duplicate',

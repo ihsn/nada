@@ -81,22 +81,6 @@ class Catalog extends MY_Controller {
 	}
 
 
-	private function set_enabled_filters($active_tab=null)
-	{
-		$tab=$this->get_active_data_type();
-
-		if($tab=='survey'){
-			$tab='microdata';
-		}
-
-		$filters_config=$this->config->item('facets_'.$tab);
-		if ($filters_config===false || $filters_config===null || $filters_config===''){
-			$filters_config=$this->config->item('facets_all');
-		}
-
-		$this->enabled_filters=(array)json_decode($filters_config,true);
-	}
-
 	/**
 	 * 
 	 * Load data for all facets

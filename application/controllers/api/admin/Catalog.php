@@ -82,9 +82,8 @@ class Catalog extends MY_REST_Controller
 	 */
 	function create_post($type = null, $idno = null)
 	{
-		if ($type == 'timeseries-db') {
-			$type = 'timeseriesdb';
-		}
+		// Aliases (microdata, indicator, timeseries-db, indicator-db, ...) name the stored type code.
+		$type = data_type_code($type) ?: $type;
 
 		try {
 			$options = $this->raw_json_input();
@@ -157,9 +156,8 @@ class Catalog extends MY_REST_Controller
 	 */
 	function update_post($type = null, $idno = null)
 	{
-		if ($type == 'timeseries-db') {
-			$type = 'timeseriesdb';
-		}
+		// Aliases (microdata, indicator, timeseries-db, indicator-db, ...) name the stored type code.
+		$type = data_type_code($type) ?: $type;
 
 		try {
 			$options = $this->raw_json_input();
@@ -170,6 +168,15 @@ class Catalog extends MY_REST_Controller
 			$this->has_dataset_access('edit', $sid);
 
 			$dataset = $this->dataset_manager->get_row($sid);
+
+			if (!$dataset) {
+				throw new Exception("DATASET_NOT_FOUND");
+			}
+
+			// The URL type must name the study's own type; update never changes a study's type.
+			if ($dataset['type'] !== $type) {
+				throw new Exception("TYPE_MISMATCH: dataset type is [" . $dataset['type'] . "] but URL type is [" . $type . "]");
+			}
 
 			$ignore_schema_errors = $this->_catalog_ignore_schema_errors($options);
 
@@ -255,9 +262,8 @@ class Catalog extends MY_REST_Controller
 	 */
 	function patch_post($type = null, $idno = null)
 	{
-		if ($type == 'timeseries-db') {
-			$type = 'timeseriesdb';
-		}
+		// Aliases (microdata, indicator, timeseries-db, indicator-db, ...) name the stored type code.
+		$type = data_type_code($type) ?: $type;
 
 		try {
 			$body = $this->raw_json_input();
@@ -4210,14 +4216,9 @@ class Catalog extends MY_REST_Controller
 		if ($t === '') {
 			return null;
 		}
-		$aliases = array(
-			'microdata'      => 'survey',
-			'timeseries-db'  => 'timeseriesdb',
-		);
-		if (isset($aliases[$t])) {
-			return $aliases[$t];
-		}
-		return $t;
+		// Stored code for a code or alias; anything else is kept for the INVALID_TYPE message.
+		$code = data_type_code($t);
+		return $code !== null ? $code : $t;
 	}
 
 

@@ -149,14 +149,9 @@ class Catalog_dataset_import
         if ($t === '') {
             return null;
         }
-        $aliases = array(
-            'microdata'     => 'survey',
-            'timeseries-db' => 'timeseriesdb',
-        );
-        if (isset($aliases[$t])) {
-            return $aliases[$t];
-        }
-        return $t;
+        // Stored code for a code or alias; anything else is kept for the INVALID_TYPE message.
+        $code = data_type_code($t);
+        return $code !== null ? $code : $t;
     }
 
 

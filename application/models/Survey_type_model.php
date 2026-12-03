@@ -97,7 +97,8 @@ class Survey_type_model extends CI_Model {
 	}
 
 	/**
-	 * All dataset types for catalog tab order admin (weight DESC).
+	 * All dataset types for catalog tab order admin (weight DESC). Titles are the
+	 * catalog tab names (data_type_label), not survey_types.title.
 	 *
 	 * @return array[] list of {id, code, title, weight}
 	 */
@@ -120,7 +121,7 @@ class Survey_type_model extends CI_Model {
 			$output[] = array(
 				'id'     => (int) $row['id'],
 				'code'   => (string) $row['code'],
-				'title'  => (string) (isset($row['title']) ? $row['title'] : $row['code']),
+				'title'  => data_type_label($row['code'], true),
 				'weight' => (int) (isset($row['weight']) ? $row['weight'] : 0),
 			);
 		}

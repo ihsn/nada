@@ -398,27 +398,11 @@ class Datadeposit extends MY_Controller
 		}
 	}
 
-	private function _deposit_project_types()
-	{
-		$this->lang->load('catalog_search');
-		$this->load->library('Deposit_depositor');
-		return $this->deposit_depositor->project_types();
-	}
-
 	private function _deposit_creatable_project_types()
 	{
 		$this->lang->load('catalog_search');
 		$this->load->library('Deposit_depositor');
 		return $this->deposit_depositor->creatable_project_types();
-	}
-
-	private function _deposit_allowed_data_types()
-	{
-		$out = array();
-		foreach ($this->_deposit_project_types() as $row) {
-			$out[] = $row['value'];
-		}
-		return $out;
 	}
 
 	private function _deposit_normalize_status($value)
@@ -433,21 +417,12 @@ class Datadeposit extends MY_Controller
 
 	private function _deposit_normalize_data_type($value, $strict = false)
 	{
-		$type = strtolower(trim((string) $value));
-		$aliases = array(
-			'microdata'    => 'survey',
-			'timeseriesdb' => 'timeseries-db',
-		);
-		if (isset($aliases[$type])) {
-			$type = $aliases[$type];
-		}
-		if ($type === '') {
+		if (trim((string) $value) === '') {
 			return 'survey';
 		}
-		if (!in_array($type, $this->_deposit_allowed_data_types(), true)) {
-			return $strict ? null : 'survey';
-		}
-		return $type;
+		$this->lang->load('catalog_search');
+		$this->load->library('Deposit_depositor');
+		return $this->deposit_depositor->normalize_data_type($value, $strict);
 	}
 
 	private function _deposit_page_params()

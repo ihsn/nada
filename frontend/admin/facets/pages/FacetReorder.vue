@@ -44,8 +44,8 @@
       </v-card-text>
 
       <v-tabs v-model="activeTab" color="primary" class="border-b">
-        <v-tab v-for="dtype in dataTypes" :key="dtype" :value="dtype" class="text-capitalize">
-          {{ dtype }}
+        <v-tab v-for="dtype in dataTypes" :key="dtype" :value="dtype" class="text-none">
+          {{ typeLabels[dtype] || dtype }}
         </v-tab>
       </v-tabs>
 
@@ -98,7 +98,8 @@ const { siteUrl } = useAppConfig();
 const { loading, getOrdering, saveOrdering } = useFacetsApi();
 
 const config    = inject(APP_CONFIG_KEY, window.APP_CONFIG || {});
-const dataTypes = config.reorderDataTypes || ['all', 'microdata', 'geospatial', 'document', 'table', 'image', 'video', 'timeseries', 'script'];
+const dataTypes = config.reorderDataTypes || ['all', 'microdata', 'geospatial', 'document', 'table', 'image', 'video', 'timeseries', 'timeseriesdb', 'script'];
+const typeLabels = config.dataTypeLabels || {};
 
 const siteBaseUrl = computed(() => String(siteUrl.value || '').replace(/\/$/, ''));
 const breadcrumbItems = computed(() => [

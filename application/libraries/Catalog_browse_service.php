@@ -73,18 +73,7 @@ class Catalog_browse_service {
 
 	public function validate_tab_type($tab_type)
 	{
-		if (empty($tab_type)) {
-			return '';
-		}
-		$allowed_types = $this->CI->Search_helper_model->get_dataset_types($this->active_repo_id);
-		$allowed_type_codes = array_keys($allowed_types);
-		$allowed_type_codes[] = 'all';
-		$tab_type_lower = strtolower(trim((string) $tab_type));
-		$allowed_type_codes = array_map('strtolower', $allowed_type_codes);
-		if (in_array($tab_type_lower, $allowed_type_codes, true)) {
-			return $tab_type_lower;
-		}
-		return '';
+		return $this->CI->Search_helper_model->validate_catalog_tab_type($tab_type, $this->active_repo_id);
 	}
 
 	protected function get_active_data_type()
@@ -98,8 +87,9 @@ class Catalog_browse_service {
 	public function set_enabled_filters()
 	{
 		$tab = $this->get_active_data_type();
-		if ($tab === 'survey') {
-			$tab = 'microdata';
+		$facets_key = data_type_facets_key($tab);
+		if ($facets_key !== null) {
+			$tab = $facets_key;
 		}
 		$filters_config = $this->CI->config->item('facets_' . $tab);
 		if ($filters_config === false || $filters_config === null || $filters_config === '') {

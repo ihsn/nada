@@ -205,7 +205,7 @@ class Timeseries extends MY_REST_Controller {
 		try {
 			$idno = $idno !== null ? rawurldecode((string) $idno) : '';
 			if ($idno === '') {
-				throw new Exception('Dataset idno is required');
+				throw new Exception('Indicator idno is required');
 			}
 
 			$sid = (int) $this->get_sid_from_idno($idno);
@@ -732,7 +732,7 @@ class Timeseries extends MY_REST_Controller {
 		try {
 			$idno = $idno !== null ? rawurldecode((string) $idno) : '';
 			if ($idno === '') {
-				throw new Exception('Dataset idno is required');
+				throw new Exception('Indicator idno is required');
 			}
 			$sid = (int) $this->get_sid_from_idno($idno);
 			$this->has_dataset_access('edit', $sid);
@@ -767,7 +767,7 @@ class Timeseries extends MY_REST_Controller {
 		try {
 			$idno = $idno !== null ? rawurldecode((string) $idno) : '';
 			if ($idno === '') {
-				throw new Exception('Dataset idno is required');
+				throw new Exception('Indicator idno is required');
 			}
 			$sid = (int) $this->get_sid_from_idno($idno);
 			$this->has_dataset_access('edit', $sid);
@@ -1228,7 +1228,7 @@ class Timeseries extends MY_REST_Controller {
 	{
 		$idno = $idno !== null ? rawurldecode((string) $idno) : '';
 		if ($idno === '') {
-			throw new Exception('Dataset idno is required');
+			throw new Exception('Indicator idno is required');
 		}
 		return (int) $this->get_sid_from_idno($idno);
 	}
@@ -1538,12 +1538,12 @@ class Timeseries extends MY_REST_Controller {
 	{
 		$idno = $idno !== null ? rawurldecode((string) $idno) : '';
 		if ($idno === '') {
-			throw new Exception('Dataset idno is required');
+			throw new Exception('Indicator idno is required');
 		}
 		$sid = $this->get_sid_from_idno($idno);
 		$ctx = $this->Timeseries_dsd_model->resolve_dsd_for_sid((int) $sid);
 		if ($ctx === null) {
-			throw new Exception('No data structure linked for this dataset (set metadata.data_structure_reference to the global DSD idno)');
+			throw new Exception('No data structure linked for this indicator (set metadata.data_structure_reference to the global DSD idno)');
 		}
 		$row = $this->Dataset_model->get_row((int) $sid);
 		$idno_out = $row && !empty($row['idno']) ? (string) $row['idno'] : (string) $idno;
@@ -1872,7 +1872,7 @@ class Timeseries extends MY_REST_Controller {
 		$postIdno = $this->input->post('idno');
 		$idnoIn   = ($postIdno !== null && trim((string) $postIdno) !== '') ? trim((string) $postIdno) : '';
 		if ($idnoIn === '') {
-			throw new Exception('Dataset idno is required (multipart field "idno")');
+			throw new Exception('Indicator idno is required (multipart field "idno")');
 		}
 		$sid = (int) $this->get_sid_from_idno($idnoIn);
 		$this->has_dataset_access('edit', $sid);

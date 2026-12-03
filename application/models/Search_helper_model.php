@@ -776,6 +776,11 @@ class Search_helper_model extends CI_Model {
 		$allowed_type_codes = array_keys($allowed_types);
 		$allowed_type_codes[] = 'all';
 		$tab_type_lower = strtolower(trim((string) $tab_type));
+		// Aliases (microdata, indicator, indicator-db, ...) name the same tab as the stored code.
+		$tab_code = data_type_code($tab_type_lower);
+		if ($tab_code !== null) {
+			$tab_type_lower = $tab_code;
+		}
 		$allowed_type_codes = array_map('strtolower', $allowed_type_codes);
 
 		if (in_array($tab_type_lower, $allowed_type_codes, true)) {

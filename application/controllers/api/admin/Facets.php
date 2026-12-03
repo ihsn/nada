@@ -85,13 +85,20 @@ class Facets extends MY_REST_Controller
 
         try {
             $this->load->model('Configurations_model');
-            $data_types = array('all', 'microdata', 'geospatial', 'document', 'table', 'image', 'video', 'timeseries', 'script');
+            $data_types = $this->Facet_model->ordering_types();
             $ordering   = array();
+            $inherited  = array();
             foreach ($data_types as $type) {
-                $ordering[$type] = (array) json_decode($this->Configurations_model->get_config_item('facets_' . $type));
+                $value = $this->Configurations_model->get_config_item('facets_' . $type);
+                // No setting: the catalog shows the facets_all list for this tab, so show that here too.
+                if ($type !== 'all' && ($value === null || $value === '')) {
+                    $value = $this->Configurations_model->get_config_item('facets_all');
+                    $inherited[] = $type;
+                }
+                $ordering[$type] = (array) json_decode((string) $value);
             }
             $facets = $this->Facet_model->select_all();
-            $this->set_response(array('status' => 'success', 'ordering' => $ordering, 'facets' => $facets), REST_Controller::HTTP_OK);
+            $this->set_response(array('status' => 'success', 'ordering' => $ordering, 'inherited' => $inherited, 'facets' => $facets), REST_Controller::HTTP_OK);
         } catch (Exception $e) {
             $this->set_response(array('status' => 'error', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
         }
@@ -205,17 +212,7 @@ class Facets extends MY_REST_Controller
             $this->load->model("Configurations_model");
             $options=$this->input->post(null,true);
 
-            $data_types=array(
-                'all',
-                'microdata',
-                'geospatial',
-                'document',
-                'table',
-                'image',
-                'video',
-                'timeseries',
-                'script'
-            );
+            $data_types=$this->Facet_model->ordering_types();
 
             $data=array();
 

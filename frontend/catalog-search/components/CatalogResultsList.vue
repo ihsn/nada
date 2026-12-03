@@ -105,7 +105,7 @@ const displayTotal = computed(() => range.value.total);
 const resultsCountLabel = computed(() =>
   t(
     'results_count_studies',
-    '%s–%s of %s datasets',
+    '%s–%s of %s entries',
     fromNum.value.toLocaleString(),
     toNum.value.toLocaleString(),
     displayTotal.value.toLocaleString()

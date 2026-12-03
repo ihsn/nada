@@ -1480,7 +1480,8 @@ INSERT INTO `configurations` VALUES ('year_search','no',NULL,NULL,NULL);
 INSERT INTO `configurations` VALUES ('year_search_weight','1',NULL,NULL,NULL);
 INSERT INTO `configurations` VALUES ('facets_all','["year","data_class","dtype","country"]',NULL,NULL,NULL);
 INSERT INTO `configurations` VALUES ('facets_microdata','["year","data_class","dtype","country"]',NULL,NULL,NULL);
-INSERT INTO `configurations` VALUES ('facets_timeseries','["ts_database","country"]',NULL,NULL,NULL);
+INSERT INTO `configurations` VALUES ('facets_timeseries','["database","country"]',NULL,NULL,NULL);
+INSERT INTO `configurations` VALUES ('facets_timeseriesdb','["year","data_class","dtype","country"]',NULL,NULL,NULL);
 /*!40000 ALTER TABLE `configurations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1515,15 +1516,15 @@ CREATE TABLE `survey_types` (
   UNIQUE KEY `title_UNIQUE` (`code`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(1,'survey','Survey',100);
+INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(1,'survey','Microdata',100);
 INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(2,'geospatial','Geospatial',90);
-INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(3,'timeseries','Time series',80);
+INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(3,'timeseries','Indicator',80);
 INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(4,'document','Document',50);
 INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(5,'table','Table',70);
-INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(6,'image','Photo',40);
+INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(6,'image','Image',40);
 INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(7,'script','Script',30);
 INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(9,'video','Video',40);
-INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(10,'timeseriesdb','Datasets',75);
+INSERT INTO `survey_types`(`id`,`code`,`title`, weight) VALUES(10,'timeseriesdb','Dataset',75);
 
 
 -- 
@@ -1767,7 +1768,7 @@ values
 ('collection','Collections','core',1),
 ('type','Data types','core',1),
 ('tag','Tags','core',1),
-('ts_database','Dataset','core',1);
+('database','Dataset','core',1);
 
 --
 -- Facet terms

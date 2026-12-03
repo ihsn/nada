@@ -36,7 +36,7 @@ export const DISPLAY_TEMPLATE_TYPE_GROUPS = [
   { uid: 'indicator', label: 'Indicator', matchKeys: ['timeseries', 'indicator'], order: 20 },
   {
     uid: 'indicator-db',
-    label: 'Indicator database',
+    label: 'Dataset',
     matchKeys: ['timeseries-db', 'timeseriesdb', 'indicator-db'],
     order: 30,
   },

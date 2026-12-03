@@ -63,7 +63,7 @@
       >
         <template #item="{ item: dtype }">
           <tr>
-            <td class="text-capitalize font-weight-medium">{{ dtype }}</td>
+            <td class="font-weight-medium">{{ typeLabels[dtype] || dtype }}</td>
             <td>
               <v-combobox
                 v-model="form.options[dtype].field"
@@ -134,6 +134,7 @@ const props = defineProps({
 const config    = inject(APP_CONFIG_KEY, window.APP_CONFIG || {});
 const dataTypes = config.dataTypes || [];
 const fields    = config.fields    || {};
+const typeLabels = config.dataTypeLabels || {};
 
 const tableHeaders = [
   { title: 'Data Type',    key: 'dtype',        sortable: false, width: 130 },

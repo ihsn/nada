@@ -47,8 +47,10 @@ if (!function_exists('display_template_normalize_legacy_study_types')) {
 			} else {
 				continue;
 			}
-			if ($type === 'timeseriesdb') {
-				$type = 'timeseries-db';
+			// Any code or alias (timeseriesdb, indicator-db, microdata, ...) becomes the template key.
+			$template_key = data_type_template_key($type);
+			if ($template_key !== null) {
+				$type = $template_key;
 			}
 			if ($type === '' || !in_array($type, $allowed, true) || in_array($type, $types, true)) {
 				continue;

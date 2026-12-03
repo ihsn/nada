@@ -255,16 +255,24 @@ class Schema_util
             'geospatial',
             'image',
             'timeseries',
+            'timeseriesdb',
             'resource',
             'video',
             'script'
         );
 
+        // Data type aliases (microdata, indicator, indicator-db, ...) map to the stored code.
+        $type_code=data_type_code($schema_name);
+        if($type_code!==null){
+            $schema_name=$type_code;
+        }
+
         if(!in_array($schema_name,$schemas)){
             throw new Exception("INVALID_SCHEMA: ".$schema_name.". Supported schemas are:". implode(", " , $schemas));
         }
 
-        $schema_file = APPPATH . "schemas/" . $schema_name . "-schema.json";
+        $file_name = $type_code!==null ? data_type_schema($type_code) : $schema_name;
+        $schema_file = APPPATH . "schemas/" . $file_name . "-schema.json";
 
 		if(!file_exists($schema_file)){
 			throw new Exception("INVALID-DATASET-TYPE-NO-SCHEMA-DEFINED: ".$schema_name);

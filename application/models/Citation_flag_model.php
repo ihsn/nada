@@ -16,7 +16,7 @@ class Citation_flag_model extends CI_Model {
 
 	/** Built-in flags (code => English title), used when the codelist is not seeded. */
 	public static $defaults = array(
-		'ds_unclear'     => 'Unclear related dataset',
+		'ds_unclear'     => 'Unclear related study',
 		'incomplete'     => 'Incomplete',
 		'tobe_checked'   => 'To be checked',
 		'duplicate'      => 'Duplicate',

@@ -34,7 +34,7 @@
                   <v-select
                     v-model="type"
                     :items="typeOptions"
-                    label="Dataset type"
+                    label="Data type"
                     clearable
                     variant="outlined"
                     density="comfortable"

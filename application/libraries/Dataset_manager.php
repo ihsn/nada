@@ -3,40 +3,24 @@
 class Dataset_manager{
 
     private $ci;
-    private $types=array(
-        'survey'=>'microdata',
-        'geospatial'=>'geospatial',
-        'timeseries'=>'timeseries',
-        'timeseriesdb'=>'timeseriesdb',
-        'document'=>'document',
-        'image'=>'image',
-        'video'=>'video',
-        'table'=>'table',
-        'script'=>'script'
-    );
 
     function __construct($params=array())
     {
         $this->ci =& get_instance();
         $this->ci->load->model("Dataset_model");
         $this->ci->load->model("Facet_model");
-        $this->ci->load->model("Dataset_microdata_model");
-        $this->ci->load->model("Dataset_timeseries_model");
-        $this->ci->load->model("Dataset_timeseriesdb_model");
-        $this->ci->load->model("Dataset_geospatial_model");
-        $this->ci->load->model("Dataset_document_model");
-        $this->ci->load->model("Dataset_image_model");
-        $this->ci->load->model("Dataset_script_model");
-        $this->ci->load->model("Dataset_table_model");
-        $this->ci->load->model("Dataset_video_model");
+        // One model per data type (config/data_types.php 'model').
+        foreach (data_type_codes() as $code) {
+            $this->ci->load->model($this->model_name($code));
+        }
         $this->ci->load->model("Data_classification_model");
         $this->ci->load->helper("Array");
     }
 
     function create_dataset($type,$options)
     {
-        $this->validate_type($type);
-        $new_id=$this->ci->{'Dataset_'.$this->types[$type].'_model'}->create_dataset($type,$options);
+        $type=$this->validate_type($type);
+        $new_id=$this->type_model($type)->create_dataset($type,$options);
 
         if ($new_id>0){            
             $this->ci->Facet_model->index_facets($new_id);
@@ -47,27 +31,50 @@ class Dataset_manager{
 
     function update_dataset($sid,$type,$options,$merge_data=false,$validate_schema=true)
     {
-        $this->validate_type($type);
-        $result=$this->ci->{'Dataset_'.$this->types[$type].'_model'}->update_dataset($sid,$type,$options, $merge_data, $validate_schema);
+        $type=$this->validate_type($type);
+        $result=$this->type_model($type)->update_dataset($sid,$type,$options, $merge_data, $validate_schema);
         $this->ci->Facet_model->index_facets($sid);
         return $result;
     }
 
 
+    /**
+     * The stored type code (surveys.type) for a code or alias (microdata, indicator,
+     * timeseries-db, indicator-db, ...). Throws for anything else.
+     *
+     * @return string
+     */
     private function validate_type($type)
     {
-        if(!$this->is_valid_type($type)){
-            throw new Exception("INVALID-TYPE::supported types are: ". implode(", ", array_keys($this->types)));
+        $code=data_type_code($type);
+        if($code===null){
+            throw new Exception("INVALID-TYPE::supported types are: ". implode(", ", data_type_codes()));
         }
+        return $code;
     }
-    
+
+    /**
+     * True for a data type code or one of its aliases.
+     */
     function is_valid_type($type)
     {
-        if (!array_key_exists($type,$this->types)){
-            return false;
-        }
+        return data_type_code($type)!==null;
+    }
 
-        return true;
+    /**
+     * Dataset model class for a type code: Dataset_<model>_model.
+     */
+    private function model_name($code)
+    {
+        return 'Dataset_'.data_type_property($code,'model').'_model';
+    }
+
+    /**
+     * Loaded dataset model for a type code or alias.
+     */
+    private function type_model($type)
+    {
+        return $this->ci->{$this->model_name($this->validate_type($type))};
     }
 
     function get_idno($sid)
@@ -133,7 +140,7 @@ class Dataset_manager{
         if (empty($type)){
             return $this->ci->Dataset_model->get_metadata($sid);
         }else{
-            return $this->ci->{'Dataset_'.$this->types[$type].'_model'}->get_metadata($sid);
+            return $this->type_model($type)->get_metadata($sid);
         }
     }
 
@@ -155,7 +162,7 @@ class Dataset_manager{
     {
         $metadata=$this->ci->Dataset_model->get_metadata($sid);
         $type=$metadata['schematype'];
-        $core_fields=$this->ci->{'Dataset_'.$this->types[$type].'_model'}->get_core_fields($metadata);
+        $core_fields=$this->type_model($type)->get_core_fields($metadata);
 
         //core/subtitle
         if (in_array('core',$index_options) || in_array('study',$index_options)){
@@ -186,7 +193,7 @@ class Dataset_manager{
 
         //facets
         if (in_array('facets',$index_options) || in_array('study',$index_options)){
-            $this->ci->{'Dataset_'.$this->types[$metadata['schematype']].'_model'}->update_filters($sid,$metadata);
+            $this->type_model($type)->update_filters($sid,$metadata);
         }
 
         //variables

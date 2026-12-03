@@ -1,7 +1,7 @@
 <?php
 
 $lang['home_title']="Home";
-$lang['home_search_in_datasets']="Search in %s datasets";
+$lang['home_search_in_datasets']="Search in %s entries";
 $lang['home_keywords_placeholder']="Keywords...";
 $lang['home_browse_catalog']="Browse Catalog";
 $lang['home_catalog_as_of']="As of %s<br> the catalog contains";

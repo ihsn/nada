@@ -21,6 +21,38 @@ class Facet_model extends CI_Model {
 		return $this->facets;
 	}
 
+	/**
+	 * Data types a facet can be mapped for, as stored in surveys.type. The keys of a
+	 * facet's mappings JSON.
+	 */
+	function mapping_types()
+	{
+		return data_type_codes();
+	}
+
+	/**
+	 * Keys of the facets_<key> filter list settings: 'all', then one per data type
+	 * (config/data_types.php facets_key; microdata for survey).
+	 *
+	 * @return array<string, string|null> key => data type code (null for 'all')
+	 */
+	function ordering_type_codes()
+	{
+		$out = array('all' => null);
+		foreach (data_type_codes() as $code) {
+			$out[data_type_facets_key($code)] = $code;
+		}
+		return $out;
+	}
+
+	/**
+	 * @return string[] Keys of the facets_<key> settings
+	 */
+	function ordering_types()
+	{
+		return array_keys($this->ordering_type_codes());
+	}
+
 	function get_core_facets_list()
 	{
 		return ['tag','topic','country','year','collection','data_class','dtype','type','region'];

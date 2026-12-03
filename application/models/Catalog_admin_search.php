@@ -830,7 +830,7 @@ class Catalog_admin_search extends CI_Model
 		foreach ($result->result_array() as $row) {
 			$output[$row['code']] = array(
 				'code' => $row['code'],
-				'title' => $row['title'],
+				'title' => data_type_label($row['code'], true),
 				'found' => $row['found']
 			);
 		}

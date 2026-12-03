@@ -13,6 +13,7 @@ window.APP_CONFIG = {
     translations:      <?php echo json_encode($translations, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?>,
     dataTypes:         <?php echo json_encode($data_types); ?>,
     reorderDataTypes:  <?php echo json_encode($reorder_data_types); ?>,
+    dataTypeLabels:    <?php echo json_encode($data_type_labels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?>,
     fields:            <?php echo json_encode($fields); ?>
 };
 </script>

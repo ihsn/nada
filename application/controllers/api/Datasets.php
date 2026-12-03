@@ -535,9 +535,8 @@ class Datasets extends MY_REST_Controller
 	 */
 	function create_post($type=null,$idno=null)
 	{
-		if($type=='timeseries-db'){
-			$type='timeseriesdb';
-		}
+		// Aliases (microdata, indicator, timeseries-db, indicator-db, ...) name the stored type code.
+		$type=data_type_code($type) ?: $type;
 
 		try{
 			$options=$this->raw_json_input();
@@ -624,9 +623,8 @@ class Datasets extends MY_REST_Controller
 	 */
 	function update_post($type=null,$idno=null)
 	{
-		if($type=='timeseries-db'){
-			$type='timeseriesdb';
-		}
+		// Aliases (microdata, indicator, timeseries-db, indicator-db, ...) name the stored type code.
+		$type=data_type_code($type) ?: $type;
 
 		try{
 			$options=$this->raw_json_input();
@@ -639,6 +637,15 @@ class Datasets extends MY_REST_Controller
 
 			//load dataset
 			$dataset=$this->dataset_manager->get_row($sid);
+
+			if(!$dataset){
+				throw new Exception("DATASET_NOT_FOUND");
+			}
+
+			// The URL type (any alias) must name the study's own type; update never changes a study's type.
+			if ($dataset['type']!==$type){
+				throw new Exception("TYPE_MISMATCH: dataset type is [".$dataset['type']."] but URL type is [".$type."]");
+			}
 
 			$options['changed_by']=$user_id;
 			$options['changed']=date("U");
@@ -725,9 +732,8 @@ class Datasets extends MY_REST_Controller
 	 */
 	function patch_post($type=null,$idno=null)
 	{
-		if($type=='timeseries-db'){
-			$type='timeseriesdb';
-		}
+		// Aliases (microdata, indicator, timeseries-db, indicator-db, ...) name the stored type code.
+		$type=data_type_code($type) ?: $type;
 
 		try{
 			$body=$this->raw_json_input();

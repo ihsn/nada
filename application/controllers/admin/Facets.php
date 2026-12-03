@@ -2,17 +2,6 @@
 class Facets extends MY_Controller {
  
 
-	private $data_types=array(		
-		'survey',
-		'geospatial',
-		'document',
-		'table',
-		'image',
-		'video',
-		'timeseries',
-		'script'
-	);
-
     function __construct() 
     {
         parent::__construct();   
@@ -30,8 +19,11 @@ class Facets extends MY_Controller {
 		$this->load->library("Schema_util");
 		$this->load->helper('vite_helper');
 
+		$data_types = $this->Facet_model->mapping_types();
+		$reorder_data_types = $this->Facet_model->ordering_types();
+
 		$fields = array();
-		foreach ($this->data_types as $type) {
+		foreach ($data_types as $type) {
 			if ($type === 'geospatial') {
 				$fields[$type] = json_decode($this->load->view('facets/geospatial.json', null, true));
 			} else {
@@ -46,8 +38,9 @@ class Facets extends MY_Controller {
 			'assets_base'       => base_url('frontend/dist/'),
 			'csrf_token'        => $this->security->get_csrf_hash(),
 			'translations'      => $this->lang->language,
-			'data_types'        => $this->data_types,
-			'reorder_data_types'=> array('all','microdata','geospatial','document','table','image','video','timeseries','script'),
+			'data_types'        => $data_types,
+			'reorder_data_types'=> $reorder_data_types,
+			'data_type_labels'  => $this->data_type_labels(),
 			'fields'            => $fields,
 			'facet'             => null,
 		);
@@ -61,6 +54,20 @@ class Facets extends MY_Controller {
 		$this->load->view('layouts/admin_vue', $page);
 	}
 	
+
+	/**
+	 * Display names for the mapping types (codes) and the filter list tabs (facets keys),
+	 * as the catalog tabs show them.
+	 */
+	private function data_type_labels()
+	{
+		$labels = data_type_labels(true);
+		foreach ($this->Facet_model->ordering_type_codes() as $key => $code) {
+			$labels[$key] = $code === null ? t('all') : data_type_label($code, true);
+		}
+		return $labels;
+	}
+
 
 	function create()
 	{

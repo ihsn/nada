@@ -1688,7 +1688,7 @@ class Catalog extends MY_Controller {
 
 
 	/**
-	 * Human-readable study type for the catalog edit header (reference table when available, else lang lines).
+	 * Display name of a study type for the catalog edit header, as the public catalog names it.
 	 *
 	 * @param string $type_code Value of surveys.type (e.g. survey, timeseries, document).
 	 * @return string
@@ -1696,31 +1696,7 @@ class Catalog extends MY_Controller {
 	private function _resolve_study_type_display($type_code)
 	{
 		$code = strtolower(trim((string) $type_code));
-		if ($code === '') {
-			$code = 'survey';
-		}
-
-		if ($this->db->table_exists('survey_types')) {
-			if ($this->db->field_exists('code', 'survey_types') && $this->db->field_exists('title', 'survey_types')) {
-				$this->db->select('title');
-				$this->db->from('survey_types');
-				$this->db->where('code', $code);
-				$this->db->limit(1);
-				$row = $this->db->get()->row_array();
-				if (! empty($row['title'])) {
-					return (string) $row['title'];
-				}
-			}
-		}
-
-		$this->lang->load('catalog_admin');
-		$lang_key = 'study_type_' . str_replace('-', '_', preg_replace('/[^a-z0-9_\-]/', '', $code));
-		$label = t($lang_key);
-		if ($label !== '' && $label !== $lang_key) {
-			return $label;
-		}
-
-		return ucwords(str_replace(array('_', '-'), ' ', $code));
+		return data_type_label($code === '' ? 'survey' : $code);
 	}
 
 

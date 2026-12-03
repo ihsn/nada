@@ -683,13 +683,13 @@ class Timeseries_public extends MY_REST_Controller {
 	{
 		$idno = $idno !== null ? rawurldecode((string) $idno) : '';
 		if ($idno === '') {
-			throw new Exception('Dataset idno is required');
+			throw new Exception('Indicator idno is required');
 		}
 		$sid = $this->get_sid_from_idno($idno);
 		$this->_assert_dataset_readable_for_public_api($sid);
 		$ctx = $this->Timeseries_dsd_model->resolve_dsd_for_sid((int) $sid);
 		if ($ctx === null) {
-			throw new Exception('No data structure linked for this dataset (set metadata.data_structure_reference to the global DSD idno)');
+			throw new Exception('No data structure linked for this indicator (set metadata.data_structure_reference to the global DSD idno)');
 		}
 		$row = $this->Dataset_model->get_row((int) $sid);
 		$idno_out = $row && !empty($row['idno']) ? (string) $row['idno'] : (string) $idno;

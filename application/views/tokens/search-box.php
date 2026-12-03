@@ -1,6 +1,6 @@
 <div class="text-center">
     <div class="collection-search-container">
-        <div class="sub-text mt-3 mb-0"><strong><?php echo $total_entries;?></strong> <?php echo t('datasets');?></div>
+        <div class="sub-text mt-3 mb-0"><strong><?php echo $total_entries;?></strong> <?php echo t('entries');?></div>
 
         <div class="row justify-content-center">
             <div class="col-10 col-md-8 ">

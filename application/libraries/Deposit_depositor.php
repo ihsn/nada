@@ -79,19 +79,32 @@ class Deposit_depositor
 		return $status;
 	}
 
+	/**
+	 * Project data types. value is the template key stored in dd_projects.data_type
+	 * (timeseries-db, not timeseriesdb); see config/data_types.php.
+	 */
 	public function project_types()
 	{
-		return array(
-			array('value' => 'survey', 'title' => t('dataset_type_survey'), 'icon' => 'mdi-database'),
-			array('value' => 'timeseries', 'title' => t('tab_timeseries'), 'icon' => 'mdi-chart-line'),
-			array('value' => 'timeseries-db', 'title' => t('tab_timeseriesdb'), 'icon' => 'mdi-chart-box-outline'),
-			array('value' => 'geospatial', 'title' => t('dataset_type_geospatial'), 'icon' => 'mdi-map-outline'),
-			array('value' => 'document', 'title' => t('dataset_type_document'), 'icon' => 'mdi-file-document-outline'),
-			array('value' => 'table', 'title' => t('dataset_type_table'), 'icon' => 'mdi-table'),
-			array('value' => 'image', 'title' => t('dataset_type_image'), 'icon' => 'mdi-image-outline'),
-			array('value' => 'script', 'title' => t('tab_script'), 'icon' => 'mdi-code-braces'),
-			array('value' => 'video', 'title' => t('tab_video'), 'icon' => 'mdi-video-outline'),
+		$icons = array(
+			'survey'       => 'mdi-database',
+			'timeseries'   => 'mdi-chart-line',
+			'timeseriesdb' => 'mdi-chart-box-outline',
+			'geospatial'   => 'mdi-map-outline',
+			'document'     => 'mdi-file-document-outline',
+			'table'        => 'mdi-table',
+			'image'        => 'mdi-image-outline',
+			'script'       => 'mdi-code-braces',
+			'video'        => 'mdi-video-outline',
 		);
+		$out = array();
+		foreach (data_type_codes() as $code) {
+			$out[] = array(
+				'value' => data_type_template_key($code),
+				'title' => data_type_label($code, true),
+				'icon'  => isset($icons[$code]) ? $icons[$code] : 'mdi-file-outline',
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -113,12 +126,10 @@ class Deposit_depositor
 	public function normalize_data_type($value, $strict = false)
 	{
 		$type = strtolower(trim((string) $value));
-		$aliases = array(
-			'microdata'     => 'survey',
-			'timeseriesdb'  => 'timeseries-db',
-		);
-		if (isset($aliases[$type])) {
-			$type = $aliases[$type];
+		// Any code or alias (microdata, indicator, timeseriesdb, indicator-db, ...) becomes the template key.
+		$template_key = data_type_template_key($type);
+		if ($template_key !== null) {
+			$type = $template_key;
 		}
 		$allowed = array();
 		foreach ($this->project_types() as $row) {

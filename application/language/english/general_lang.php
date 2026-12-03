@@ -121,7 +121,8 @@ $lang['latest_additions']='Latest additions';
 
 
 $lang['idno']="IDNO";
-$lang['related_datasets']="Related datasets";
+$lang['related_datasets']="Related studies";
+$lang['entries']="entries";
 $lang['JSON']="JSON";
 $lang['DDI/XML']="DDI/XML";
 $lang['page not found']='Page not found';
