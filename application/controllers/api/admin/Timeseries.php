@@ -31,6 +31,9 @@ require_once APPPATH . '/libraries/MY_REST_Controller.php';
 	 *   GET  .../data/{idno}/schema
 	 *   GET  .../data/{idno}/import-csv — stream canonical `{sid}_indicator_data.csv` from the study folder (if present)
 	 *   POST .../data/{idno}/clear-data — delete all indicator observations, dimension-summary cache, and canonical import CSV for this study (DSD link unchanged)
+ *   GET  .../data/{idno}/notes — the study's data notes (same item shape as the POST body)
+ *   POST .../data/{idno}/notes — body {"notes": [...]}: replaces all of the study's data notes (all or nothing)
+ *   DELETE .../data/{idno}/notes — delete all of the study's data notes
  *
  * DSD-scoped:
  *   POST .../data-structures/{id}/indexes — optional JSON { "include_unique_key_hash": true }
@@ -55,6 +58,7 @@ class Timeseries extends MY_REST_Controller {
 		$this->load->model('Timeseries_value_count_model');
 		$this->load->model('Timeseries_csv_import_model');
 		$this->load->model('Study_presentation_model');
+		$this->load->model('Indicator_notes_model');
 		$this->load->model('Survey_resource_model');
 		$this->load->model('Catalog_model');
 		$this->load->model('Dataset_model');
@@ -776,6 +780,93 @@ class Timeseries extends MY_REST_Controller {
 	}
 
 	/**
+	 * GET .../data/{idno}/notes
+	 *
+	 * The study's data notes in display order, in the shape the editor publishes:
+	 * { note_idno, type, note, dims, time_from, time_to, source, sort_order }.
+	 */
+	public function data_notes_get($idno = null)
+	{
+		try {
+			$sid = $this->_sid_from_idno_param($idno);
+			$this->has_dataset_access('view', $sid);
+			$this->set_response([
+				'status' => 'success',
+				'result' => [
+					'notes' => $this->_notes_for_output($sid),
+				],
+			], REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->_error_response($e);
+		}
+	}
+
+	/**
+	 * POST .../data/{idno}/notes — body {"notes": [...]} (the editor's indicator_notes block)
+	 *
+	 * Replaces all of the study's data notes. Notes scoped by dimension are checked against the study's data
+	 * structure (geography, dimension, measure and periodicity columns). Every note is checked first; when any
+	 * fails, nothing is saved and the errors are listed. An empty list removes all notes.
+	 */
+	public function data_notes_post($idno = null)
+	{
+		try {
+			$ctx = $this->_context_from_idno($idno);
+			$sid = (int) $ctx['sid'];
+			$this->has_dataset_access('edit', $sid);
+
+			$input = $this->_optional_json_body();
+			if (!array_key_exists('notes', $input)) {
+				throw new Exception('Body must be {"notes": [...]}');
+			}
+			$this->load->library('Indicator_notes_service');
+			$checked = Indicator_notes_service::validate_publish(
+				$input['notes'],
+				Indicator_notes_service::key_columns_from_components($ctx['components'])
+			);
+			if (!empty($checked['errors'])) {
+				$this->set_response([
+					'status'   => 'failed',
+					'message'  => 'The notes have errors; nothing was saved.',
+					'errors'   => $checked['errors'],
+					'warnings' => $checked['warnings'],
+				], REST_Controller::HTTP_BAD_REQUEST);
+				return;
+			}
+
+			$saved = $this->Indicator_notes_model->replace_all($sid, $checked['rows'], $this->get_api_user_id());
+			$this->set_response([
+				'status' => 'success',
+				'result' => [
+					'count'    => $saved,
+					'warnings' => $checked['warnings'],
+				],
+			], REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->_error_response($e);
+		}
+	}
+
+	/**
+	 * DELETE .../data/{idno}/notes — delete all of the study's data notes.
+	 */
+	public function data_notes_delete($idno = null)
+	{
+		try {
+			$sid = $this->_sid_from_idno_param($idno);
+			$this->has_dataset_access('edit', $sid);
+			$this->set_response([
+				'status' => 'success',
+				'result' => [
+					'deleted' => $this->Indicator_notes_model->delete_all($sid),
+				],
+			], REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->_error_response($e);
+		}
+	}
+
+	/**
 	 * POST .../presentation/batch — body {"items": [{"idno": "…", "data_presentation": {...} | null}, …]}
 	 *
 	 * Replaces the default view settings of several indicators. All items are checked first (indicator
@@ -1090,6 +1181,45 @@ class Timeseries extends MY_REST_Controller {
 			throw new Exception('data_presentation must be an object or null');
 		}
 		return $value;
+	}
+
+	/**
+	 * Study id from a URL idno (no data structure required).
+	 *
+	 * @param string|null $idno
+	 * @return int
+	 */
+	private function _sid_from_idno_param($idno)
+	{
+		$idno = $idno !== null ? rawurldecode((string) $idno) : '';
+		if ($idno === '') {
+			throw new Exception('Dataset idno is required');
+		}
+		return (int) $this->get_sid_from_idno($idno);
+	}
+
+	/**
+	 * Notes of a study in the publish shape (no id, sid or audit fields; dims {} for a note on all data).
+	 *
+	 * @param int $sid
+	 * @return array
+	 */
+	private function _notes_for_output($sid)
+	{
+		$out = [];
+		foreach ($this->Indicator_notes_model->get_all($sid) as $n) {
+			$out[] = [
+				'note_idno'  => $n['note_idno'],
+				'type'       => $n['type'],
+				'note'       => $n['note'],
+				'dims'       => is_array($n['dims']) ? (object) $n['dims'] : null,
+				'time_from'  => $n['time_from'],
+				'time_to'    => $n['time_to'],
+				'source'     => $n['source'],
+				'sort_order' => $n['sort_order'],
+			];
+		}
+		return $out;
 	}
 
 	private function _optional_json_body()

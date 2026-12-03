@@ -2086,3 +2086,30 @@ CREATE TABLE `analytics_aggregation_status` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE `surveys` ADD UNIQUE KEY `idx_surveys_idno` (`idno`);
+
+--
+-- Indicator data notes published from the Metadata Editor (migration 20261202120001_indicator_notes)
+-- dims NULL = attached through a footnote column holding note_idno; '{}' = all data; else {column: [codes]}
+--
+CREATE TABLE `indicator_notes` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `sid` int(11) NOT NULL,
+  `note_idno` varchar(50) DEFAULT NULL,
+  `type` varchar(50) DEFAULT NULL,
+  `note` text NOT NULL,
+  `dims` text DEFAULT NULL,
+  `time_from` varchar(30) DEFAULT NULL,
+  `time_to` varchar(30) DEFAULT NULL,
+  `time_start` date DEFAULT NULL,
+  `time_end` date DEFAULT NULL,
+  `source` varchar(20) NOT NULL DEFAULT 'manual',
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created` int(11) DEFAULT NULL,
+  `changed` int(11) DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `changed_by` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unq_indicator_notes_idno` (`sid`,`note_idno`),
+  KEY `idx_indicator_notes_sid` (`sid`,`sort_order`),
+  CONSTRAINT `fk_indicator_notes_sid` FOREIGN KEY (`sid`) REFERENCES `surveys` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

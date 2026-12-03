@@ -493,6 +493,7 @@ $route['api/admin/timeseries/data/(:any)']                       = 'api/admin/ti
 $route['api/admin/timeseries/data/(:any)/sync-counts']          = 'api/admin/timeseries/data_sync_counts/$1';
 $route['api/admin/timeseries/data/(:any)/value-counts-summary'] = 'api/admin/timeseries/data_value_counts_summary/$1';
 $route['api/admin/timeseries/data/(:any)/presentation']      = 'api/admin/timeseries/data_presentation/$1';
+$route['api/admin/timeseries/data/(:any)/notes']             = 'api/admin/timeseries/data_notes/$1';
 $route['api/admin/timeseries/presentation/batch']          = 'api/admin/timeseries/presentation_batch';
 $route['api/admin/timeseries/data/(:any)/attach-dsd']          = 'api/admin/timeseries/data_attach_dsd/$1';
 $route['api/admin/timeseries/data/(:any)/rehash']              = 'api/admin/timeseries/data_rehash/$1';

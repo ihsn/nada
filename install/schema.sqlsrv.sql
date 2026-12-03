@@ -2067,6 +2067,34 @@ CREATE TABLE analytics_legacy_counts (
   backup_at datetime NOT NULL DEFAULT GETDATE()
 );
 
+--
+-- Indicator data notes published from the Metadata Editor (migration 20261202120001_indicator_notes)
+-- dims NULL = attached through a footnote column holding note_idno; '{}' = all data; else {column: [codes]}
+--
+CREATE TABLE indicator_notes (
+  id int NOT NULL IDENTITY(1,1),
+  sid int NOT NULL,
+  note_idno nvarchar(50) NULL,
+  type nvarchar(50) NULL,
+  note nvarchar(max) NOT NULL,
+  dims nvarchar(max) NULL,
+  time_from nvarchar(30) NULL,
+  time_to nvarchar(30) NULL,
+  time_start date NULL,
+  time_end date NULL,
+  source nvarchar(20) NOT NULL CONSTRAINT df_indicator_notes_source DEFAULT 'manual',
+  sort_order int NOT NULL CONSTRAINT df_indicator_notes_sort_order DEFAULT 0,
+  created int NULL,
+  changed int NULL,
+  created_by int NULL,
+  changed_by int NULL,
+  CONSTRAINT PK_indicator_notes PRIMARY KEY (id),
+  CONSTRAINT ck_indicator_notes_dims_isjson CHECK (dims IS NULL OR ISJSON(dims) = 1),
+  CONSTRAINT fk_indicator_notes_sid FOREIGN KEY (sid) REFERENCES surveys (id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX unq_indicator_notes_idno ON indicator_notes (sid, note_idno) WHERE note_idno IS NOT NULL;
+CREATE INDEX idx_indicator_notes_sid ON indicator_notes (sid, sort_order);
+
 
 --
 -- Analytics aggregation progress (as install/analytics-schema-sqlsrv.sql)
