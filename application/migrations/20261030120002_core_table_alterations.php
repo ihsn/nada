@@ -13,6 +13,9 @@ class Migration_Core_table_alterations extends MY_Migration {
 
 	public function up()
 	{
+		// Old installs have MyISAM surveys/citations; foreign keys to them fail with errno 150.
+		$this->ensure_innodb(array('surveys', 'citations'));
+
 		$this->run_archived_steps(array(
 			'20251022000001_upgrade_resources_table.php',
 			'20260323000001_add_abstract_to_surveys.php',

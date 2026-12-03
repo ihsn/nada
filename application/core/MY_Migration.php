@@ -607,6 +607,52 @@ class MY_Migration extends CI_Migration {
     }
 
     /**
+     * Convert MySQL tables to InnoDB when they are not already InnoDB.
+     *
+     * Installs from NADA 4 / early NADA 5 created surveys, variables and citations
+     * as MyISAM. MyISAM silently ignores FOREIGN KEY clauses on ALTER TABLE, and an
+     * InnoDB table cannot reference a MyISAM table (error 1005, errno 150), so any
+     * table referenced by a foreign key must be converted first. No-op on SQL Server.
+     *
+     * @param string[] $tables
+     * @return void
+     */
+    protected function ensure_innodb(array $tables)
+    {
+        if (!in_array($this->db->dbdriver, array('mysql', 'mysqli'), TRUE)) {
+            return;
+        }
+
+        foreach ($tables as $table) {
+            if (!$this->table_exists($table)) {
+                continue;
+            }
+
+            $query = $this->db->query(
+                'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+                array($table)
+            );
+            $row = $query ? $query->row_array() : NULL;
+            $engine = $row && isset($row['ENGINE']) ? $row['ENGINE'] : '';
+
+            if ($engine === '' || strcasecmp($engine, 'InnoDB') === 0) {
+                continue;
+            }
+
+            echo "Converting {$table} from {$engine} to InnoDB (may take a while on large tables)\n";
+            $this->emit_flush();
+
+            $this->assert_db_query(
+                $this->db->query('ALTER TABLE `' . $table . '` ENGINE=InnoDB'),
+                "Convert {$table} to InnoDB"
+            );
+            log_message('info', "Converted {$table} from {$engine} to InnoDB");
+        }
+
+        $this->forget_table_cache();
+    }
+
+    /**
      * @param string $name configurations.name
      * @param array<string,mixed> $row
      * @return void
