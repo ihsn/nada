@@ -2446,3 +2446,30 @@ body.wb-template-blank.wb-fullscreen .btn.fullscreen .fa-expand-alt {
     background: #f1e5bc;
     margin-bottom: 46px;    
   }
+/* Skip link: hidden until focused with the keyboard, then shown over the header */
+.skip-link.sr-only-focusable:focus,
+.skip-link.sr-only-focusable:active {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 2000;
+    width: auto;
+    height: auto;
+    padding: 10px 16px;
+    margin: 0;
+    clip: auto;
+    overflow: visible;
+    white-space: nowrap;
+    background: #fff;
+    color: #0b4f8a;
+    font-weight: 600;
+    border: 2px solid #0b4f8a;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    text-decoration: none;
+    transition: none;
+}
+
+#main-content:focus {
+    outline: none;
+}

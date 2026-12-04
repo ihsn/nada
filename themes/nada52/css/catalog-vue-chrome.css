@@ -12,19 +12,23 @@
   --catalog-font-count: 1.5rem;   /* collection page title */
   --catalog-font-title: 1.25rem;  /* study / variable title */
   --catalog-font-body: 1rem;      /* abstract, country, search input */
-  --catalog-font-ui: 0.875rem;    /* tabs, facets, meta, toolbar */
-  --catalog-font-small: 0.75rem;  /* 12px floor — chips, tab counts */
+  --catalog-font-ui: 0.9375rem;   /* 15px — tabs, facets, meta, toolbar */
+  --catalog-font-small: 0.8125rem; /* 13px floor — chips, tab counts, card footer */
 
+  /* Solid colours, not alpha: alpha text reads grey and washed out on tinted surfaces */
   --catalog-text: #1a2332;
-  --catalog-text-secondary: rgba(26, 35, 50, 0.82);
-  --catalog-text-muted: rgba(26, 35, 50, 0.68);
-  --catalog-text-faint: rgba(26, 35, 50, 0.62); /* ≥4.5:1 on white */
-  --catalog-link: #1565c0;
+  --catalog-text-secondary: #2f3a4a;
+  --catalog-text-muted: #485262;
+  --catalog-text-faint: #5b6473;  /* 5.9:1 on white */
+  --catalog-link: #1565c0;        /* one blue: same as the Vuetify primary */
 
+  --catalog-page-bg: #f2f4f7;     /* behind the cards, so white cards stand out */
   --catalog-surface: #fff;
-  --catalog-surface-subtle: #f3f5f8;
-  --catalog-border: rgba(15, 23, 42, 0.16);
-  --catalog-border-subtle: rgba(15, 23, 42, 0.11);
+  --catalog-surface-subtle: #f6f8fa;
+  --catalog-border: #d0d5dd;
+  --catalog-border-subtle: #e3e7ec;
+  --catalog-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --catalog-shadow-hover: 0 6px 16px rgba(15, 23, 42, 0.12);
 }
 
 body {

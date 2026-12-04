@@ -271,9 +271,12 @@ function onTab(value) {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  border-bottom: 1px solid var(--catalog-border, rgba(15, 23, 42, 0.16));
-  background: var(--catalog-surface-subtle, #f3f5f8);
-  border-radius: 8px 8px 0 0;
+  /* A white bar on the grey page, like the cards and the facet panel */
+  border: 1px solid var(--catalog-border, #d0d5dd);
+  background: var(--catalog-surface, #fff);
+  border-radius: 10px;
+  box-shadow: var(--catalog-shadow, 0 1px 3px rgba(15, 23, 42, 0.08));
+  padding: 0 6px;
 }
 
 .catalog-tabs-wrap {
@@ -305,8 +308,7 @@ function onTab(value) {
   min-height: 48px;
   padding: 0 16px;
   border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
   background: transparent;
   font-size: var(--catalog-font-ui, 0.875rem);
   font-weight: 500;
@@ -338,8 +340,8 @@ function onTab(value) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(21, 101, 192, 0.1);
-  color: var(--catalog-link, #1565c0);
+  background: #e8f0fb;
+  color: #0f4f99;
   border-radius: 10px;
   font-size: var(--catalog-font-small, 0.75rem);
   font-weight: 600;
@@ -349,7 +351,8 @@ function onTab(value) {
 }
 
 .catalog-tab--active .tab-count {
-  background: rgba(21, 101, 192, 0.18);
+  background: var(--catalog-link, #1565c0);
+  color: #fff;
 }
 
 .catalog-more-list {

@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="<?php echo base_url().$theme_assets; ?>/bootstrap/4.1.3/css/bootstrap.min.css">
 <?php endif; ?>
 
-<link rel="stylesheet" href="<?php echo base_url().$bootstrap_theme ?>/css/style.css?v20261113">
+<link rel="stylesheet" href="<?php echo base_url().$bootstrap_theme ?>/css/style.css?v20261204">
 <link rel="stylesheet" href="<?php echo base_url().$bootstrap_theme ?>/css/study-metadata.css?v20261120-24">
 <link rel="stylesheet" href="<?php echo base_url().$bootstrap_theme ?>/css/custom.css?v20260625">
 <link rel="stylesheet" href="<?php echo base_url().$bootstrap_theme ?>/css/variables.css?v07042021">
@@ -33,7 +33,7 @@ if (!is_file($catalog_vue_chrome_path)) {
     $catalog_vue_chrome_theme = 'themes/nada52';
 }
 ?>
-<link rel="stylesheet" href="<?php echo base_url() . $catalog_vue_chrome_theme; ?>/css/catalog-vue-chrome.css?v20260823">
+<link rel="stylesheet" href="<?php echo base_url() . $catalog_vue_chrome_theme; ?>/css/catalog-vue-chrome.css?v20261204">
 <?php
 	$_ss_ci =& get_instance();
 	$_ss_ci->load->library('site_styles_builder');

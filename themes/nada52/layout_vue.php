@@ -41,7 +41,7 @@ if (isset($body_class)) {
 $use_cdn = true;
 ?>
 <!DOCTYPE html>
-<html>
+<html lang="<?php echo html_escape(ci_lang_to_iso()); ?>">
 
 <head>
     <?php require_once $head_vue_file; ?>
@@ -49,9 +49,11 @@ $use_cdn = true;
 
 <body class="catalog-vue-body">
 
+    <a class="skip-link sr-only sr-only-focusable" href="#main-content"><?php echo t('skip_to_main_content'); ?></a>
+
     <?php include_once $header_file; ?>
 
-    <div class="wp-page-body <?php echo $content_wrap_class; ?>">
+    <div id="main-content" tabindex="-1" class="wp-page-body <?php echo $content_wrap_class; ?>">
         <div class="body-content-wrap theme-nada-2">
 
             <div class="container">

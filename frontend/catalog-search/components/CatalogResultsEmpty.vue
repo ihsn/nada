@@ -36,9 +36,9 @@ const { t } = useI18n();
 
 <style scoped>
 .empty-state {
-  border: 1px dashed rgba(0, 0, 0, 0.12);
-  border-radius: 12px;
-  background: #fafafa;
+  border: 1px solid var(--catalog-border, #d0d5dd);
+  border-radius: 10px;
+  background: var(--catalog-surface, #fff);
 }
 
 .empty-state__hint {

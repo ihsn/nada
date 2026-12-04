@@ -45,7 +45,7 @@ const PAGE_SIZES = [15, 30, 50];
 }
 
 .catalog-page-size__label {
-  font-size: 0.8125rem;
+  font-size: var(--catalog-font-small, 0.8125rem);
   line-height: 1.4;
   color: var(--catalog-text-muted, rgba(26, 35, 50, 0.68));
 }
@@ -64,11 +64,11 @@ const PAGE_SIZES = [15, 30, 50];
   justify-content: center;
   min-width: 1.875rem;
   padding: 5px 7px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
+  border: 1px solid var(--catalog-border, #d0d5dd);
   border-radius: 4px;
-  background: #e9ecef;
+  background: var(--catalog-surface, #fff);
   color: rgb(var(--v-theme-primary, 21, 101, 192));
-  font-size: 0.6875rem;
+  font-size: var(--catalog-font-small, 0.8125rem);
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -76,7 +76,7 @@ const PAGE_SIZES = [15, 30, 50];
 }
 
 .catalog-page-size__btn:hover {
-  background: #dee2e6;
+  background: var(--catalog-surface-subtle, #f6f8fa);
   border-color: rgba(15, 23, 42, 0.18);
 }
 

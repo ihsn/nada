@@ -136,9 +136,9 @@ onUnmounted(() => {
 }
 
 .search-shell:focus-within {
-  border-color: var(--color-button-primary, #0071bc);
+  border-color: var(--catalog-link, #1565c0);
   box-shadow:
-    0 0 0 3px rgba(0, 113, 188, 0.15),
+    0 0 0 3px rgba(21, 101, 192, 0.15),
     0 8px 24px rgba(15, 23, 42, 0.1);
 }
 
@@ -192,15 +192,15 @@ onUnmounted(() => {
 .search-shell__submit {
   padding: 8px;
   border-radius: 10px;
-  background: rgba(0, 113, 188, 0.14);
+  background: rgba(21, 101, 192, 0.12);
 }
 
 .search-shell__submit:hover:not(:disabled) {
-  background: rgba(0, 113, 188, 0.24);
+  background: rgba(21, 101, 192, 0.2);
 }
 
 .search-shell__submit .search-shell__icon-glyph {
-  color: var(--color-button-primary, #0071bc) !important;
+  color: var(--catalog-link, #1565c0) !important;
 }
 
 /* Full-text index (Solr) */

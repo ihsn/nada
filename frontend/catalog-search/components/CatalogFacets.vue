@@ -371,6 +371,19 @@ const userFacets = computed(() => {
 .catalog-facets {
   position: sticky;
   top: 56px;
+  background: var(--catalog-surface, #fff);
+  border: 1px solid var(--catalog-border, #d0d5dd);
+  border-radius: 10px;
+  box-shadow: var(--catalog-shadow, 0 1px 3px rgba(15, 23, 42, 0.08));
+  overflow: hidden;
+}
+
+/* Inside the mobile filters drawer: the drawer is the panel, so no box or sticky offset */
+.catalog-facets.catalog-facets--in-drawer {
+  position: static;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .facet-year-label {

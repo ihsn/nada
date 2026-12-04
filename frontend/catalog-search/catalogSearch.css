@@ -27,3 +27,25 @@ body {
   font-size: var(--catalog-font-ui, 0.875rem);
   color: var(--catalog-text-muted, rgba(26, 35, 50, 0.68));
 }
+
+/*
+ * Page surface: light grey behind white cards and panels, so results separate without
+ * reading the text. Loaded only by the catalog search app, so other Vue pages stay white.
+ */
+body.catalog-vue-body {
+  background: var(--catalog-page-bg, #f2f4f7);
+}
+
+body.catalog-vue-body .site-header {
+  background: var(--catalog-surface, #fff);
+  border-bottom: 1px solid var(--catalog-border-subtle, #e3e7ec);
+}
+
+.catalog-vue-wrapper .wb-breadcrumb {
+  background: transparent;
+  font-size: var(--catalog-font-ui, 0.9375rem);
+}
+
+.catalog-vue-wrapper .wb-breadcrumb a {
+  color: var(--catalog-link, #1565c0);
+}

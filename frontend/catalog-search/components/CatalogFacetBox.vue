@@ -51,11 +51,15 @@ const expanded = ref(false);
 </script>
 
 <style scoped>
+/* Rows of one white panel (see CatalogFacets): a divider between them, no box of their own */
 .facet-box {
-  background: #f0f4f8;
-  border-radius: 8px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
+  background: transparent;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--catalog-border-subtle, #e3e7ec);
+}
+
+.facet-box:last-child {
+  border-bottom: 0;
 }
 
 .facet-box__header {
@@ -79,7 +83,7 @@ const expanded = ref(false);
 }
 
 .facet-box__filter-icon {
-  opacity: 0.55;
+  color: var(--catalog-text-faint, #5b6473);
 }
 
 .facet-box__subtitle {

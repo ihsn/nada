@@ -7,10 +7,9 @@
     <v-card-text class="pa-4">
       <v-chip
         v-if="row.featured"
-        size="x-small"
-        color="amber-darken-2"
+        size="small"
         variant="flat"
-        class="mb-2 font-weight-medium"
+        class="study-featured-chip mb-2 font-weight-medium"
         prepend-icon="$mdi-star"
       >
         {{ t('featured_study') }}
@@ -53,9 +52,11 @@
           </div>
 
           <div class="study-card-heading">
-            <a :href="row.url" class="study-title text-body-1 font-weight-semibold">
-              {{ row.title }}
-            </a>
+            <h2 class="study-card-title">
+              <a :href="row.url" class="study-title text-body-1 font-weight-semibold">
+                {{ row.title }}
+              </a>
+            </h2>
             <div v-if="row.subtitle" class="study-subtitle">
               {{ row.subtitle }}
             </div>
@@ -503,24 +504,40 @@ function collectionUrl(repositoryid) {
 
 <style scoped>
 .study-card {
-  --catalog-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --catalog-shadow-hover: 0 4px 12px rgba(15, 23, 42, 0.1);
   transition: box-shadow 0.18s ease, border-color 0.18s ease;
   border-radius: 10px !important;
   background: var(--catalog-surface, #fff) !important;
   border: 1px solid var(--catalog-border, rgba(15, 23, 42, 0.16)) !important;
-  box-shadow: var(--catalog-shadow) !important;
+  box-shadow: var(--catalog-shadow, 0 1px 3px rgba(15, 23, 42, 0.08)) !important;
   overflow: hidden;
 }
 
+/* Featured: one signal, an amber edge on the left, so the card reads like the others */
 .study-card--featured {
-  border-color: rgba(230, 162, 0, 0.55) !important;
-  background: linear-gradient(135deg, #fff8e8 0%, var(--catalog-surface, #fff) 100%) !important;
+  border-left: 4px solid #e0a100 !important;
 }
 
 .study-card:hover {
   border-color: rgba(21, 101, 192, 0.45) !important;
-  box-shadow: var(--catalog-shadow-hover) !important;
+  box-shadow: var(--catalog-shadow-hover, 0 6px 16px rgba(15, 23, 42, 0.12)) !important;
+}
+
+/* Amber to match the featured edge; dark text so it stays readable at 13px */
+.study-featured-chip {
+  height: 24px !important;
+  padding: 0 10px !important;
+  background-color: #fff3d6 !important;
+  color: #6e4700 !important;
+  font-size: var(--catalog-font-small, 0.8125rem) !important;
+  box-shadow: inset 0 0 0 1px #f0d58c;
+}
+
+.study-featured-chip :deep(.v-icon) {
+  color: #c98a00;
+}
+
+.study-card--featured:hover {
+  border-left-color: #e0a100 !important;
 }
 
 .study-card :deep(a:not(.study-title)) {
@@ -585,7 +602,12 @@ function collectionUrl(repositoryid) {
 }
 
 .study-card-chips :deep(.v-chip__content) {
-  font-size: 0.75rem;
+  font-size: var(--catalog-font-small, 0.8125rem);
+}
+
+.study-card-chips :deep(.v-chip) {
+  height: 24px;
+  padding: 0 10px;
 }
 
 .study-access-chip {
@@ -610,6 +632,13 @@ function collectionUrl(repositoryid) {
   gap: 2px;
 }
 
+.study-card-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
 .study-card-meta {
   display: flex;
   flex-direction: column;
@@ -627,12 +656,14 @@ function collectionUrl(repositoryid) {
 }
 
 .study-meta-line__sep {
-  opacity: 0.4;
+  color: var(--catalog-text-faint, #5b6473);
 }
 
 .study-meta-line--place {
   flex-wrap: nowrap;
   align-items: flex-start;
+  font-weight: 500;
+  color: var(--catalog-text, #1a2332);
 }
 
 .study-meta-line__text {
@@ -665,7 +696,7 @@ function collectionUrl(repositoryid) {
 }
 
 .study-abstract {
-  font-size: 0.9375rem;
+  font-size: var(--catalog-font-ui, 0.9375rem);
   line-height: 1.55;
   color: var(--catalog-text-secondary, rgba(26, 35, 50, 0.82));
 }
@@ -678,7 +709,7 @@ function collectionUrl(repositoryid) {
 }
 
 .study-dimension-chip {
-  font-size: 0.75rem;
+  font-size: var(--catalog-font-small, 0.8125rem);
   line-height: 1.2;
 }
 
@@ -696,7 +727,7 @@ function collectionUrl(repositoryid) {
 }
 
 .study-card-data-class :deep(.v-chip__content) {
-  font-size: 0.75rem;
+  font-size: var(--catalog-font-small, 0.8125rem);
 }
 
 .study-card-data-class--public {
@@ -728,17 +759,17 @@ function collectionUrl(repositoryid) {
   display: inline-flex;
   align-items: center;
   max-width: 260px;
-  height: 22px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 10px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border: 1px solid rgba(15, 23, 42, 0.1);
+  border: 1px solid var(--catalog-border-subtle, #e3e7ec);
   border-radius: 11px;
-  background: rgba(15, 23, 42, 0.04);
+  background: var(--catalog-surface-subtle, #f6f8fa);
   font: inherit;
-  font-size: 0.75rem;
-  line-height: 20px;
+  font-size: var(--catalog-font-small, 0.8125rem);
+  line-height: 22px;
   color: var(--catalog-text-secondary, rgba(26, 35, 50, 0.82));
   text-decoration: none;
   cursor: pointer;
@@ -817,10 +848,9 @@ function collectionUrl(repositoryid) {
      (type icon 32px + gap 12px) */
   margin-top: 12px;
   margin-inline-start: 44px;
-  padding-top: 8px;
-  /* faint: separates the footer without drawing the eye (~0.07 alpha on the default) */
-  border-top: 1px solid color-mix(in srgb, var(--catalog-border-subtle, rgba(15, 23, 42, 0.11)) 64%, transparent);
-  font-size: var(--catalog-font-small, 0.75rem);
+  padding-top: 10px;
+  border-top: 1px solid var(--catalog-border-subtle, #e3e7ec);
+  font-size: var(--catalog-font-small, 0.8125rem);
   line-height: 1.5;
   color: var(--catalog-text-faint, rgba(26, 35, 50, 0.62));
 }
@@ -910,7 +940,7 @@ function collectionUrl(repositoryid) {
 }
 
 .study-card-footer__idno .study-card-footer__value {
-  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   font-weight: 400;
   letter-spacing: 0.01em;
 }

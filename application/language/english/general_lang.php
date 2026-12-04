@@ -94,6 +94,7 @@ $lang['home']="Home";
 $lang['regional_catalogs']="Regional catalogs";
 $lang['specialized_catalogs']="Specialized catalogs";
 $lang['central_data_catalog']="Central Data Catalog";
+$lang['skip_to_main_content']="Skip to main content";
 $lang['created']="Created";
 $lang['visit_catalog']="Visit Catalog";
 $lang['reason_login_data_access']="Please login to download data";

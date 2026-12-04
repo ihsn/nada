@@ -32,73 +32,75 @@
       <CatalogSortSelect variables :query="query" @sort="(by, order) => emit('sort', by, order)" />
     </div>
 
-    <div
-      v-for="row in results.rows"
-      :key="`${row.sid}-${row.vid}`"
-      class="variable-row"
-      @click="onCardClick(row, $event)"
-    >
-      <div class="variable-row__compare" @click.stop>
-        <v-checkbox
-          :model-value="isSelected(row.sid, row.vid)"
-          density="compact"
-          hide-details
-          :title="t('mark_for_variable_comparison', 'Mark for variable comparison')"
-          @update:model-value="(v) => onCompareToggle(row, v)"
-        />
-      </div>
-
+    <div class="variable-rows-panel">
       <div
-        class="variable-row__icon"
-        :title="t('variable_info')"
+        v-for="row in results.rows"
+        :key="`${row.sid}-${row.vid}`"
+        class="variable-row"
+        @click="onCardClick(row, $event)"
       >
-        <v-icon size="18" class="variable-row__icon-glyph">{{ VARIABLE_ROW_ICON }}</v-icon>
-      </div>
-
-      <div class="variable-row__body">
-        <div class="variable-row__title">
-          <button
-            type="button"
-            class="variable-row__title-btn"
-            @click.stop="openVariableDialog(row)"
-          >
-            {{ variableTitle(row) }}
-          </button>
-          <a
-            :href="variablePageUrl(row)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="variable-row__open"
-            :title="t('open_in_new_window', 'Open in new window')"
-            @click.stop
-          >
-            <v-icon size="14">$mdi-open-in-new</v-icon>
-          </a>
+        <div class="variable-row__compare" @click.stop>
+          <v-checkbox
+            :model-value="isSelected(row.sid, row.vid)"
+            density="compact"
+            hide-details
+            :title="t('mark_for_variable_comparison', 'Mark for variable comparison')"
+            @update:model-value="(v) => onCompareToggle(row, v)"
+          />
         </div>
 
-        <div v-if="row.qstn" class="variable-row__qstn">
-          {{ row.qstn }}
+        <div
+          class="variable-row__icon"
+          :title="t('variable_info')"
+        >
+          <v-icon size="18" class="variable-row__icon-glyph">{{ VARIABLE_ROW_ICON }}</v-icon>
         </div>
 
-        <div class="variable-row__study">
-          <a
-            :href="studyUrl(row)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="variable-row__study-link"
-            @click.stop
-          >
-            {{ row.title }}
-            <v-icon size="12" class="ms-1">$mdi-open-in-new</v-icon>
-          </a>
-          <div v-if="studyMeta(row)" class="variable-row__study-meta">
-            {{ studyMeta(row) }}
+        <div class="variable-row__body">
+          <div class="variable-row__title">
+            <button
+              type="button"
+              class="variable-row__title-btn"
+              @click.stop="openVariableDialog(row)"
+            >
+              {{ variableTitle(row) }}
+            </button>
+            <a
+              :href="variablePageUrl(row)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="variable-row__open"
+              :title="t('open_in_new_window', 'Open in new window')"
+              @click.stop
+            >
+              <v-icon size="14">$mdi-open-in-new</v-icon>
+            </a>
           </div>
-        </div>
 
-        <div v-if="row.file_name || row.fid" class="variable-row__file">
-          <span class="variable-row__file-label">{{ t('file') }}:</span>
-          {{ row.file_name || row.fid }}
+          <div v-if="row.qstn" class="variable-row__qstn">
+            {{ row.qstn }}
+          </div>
+
+          <div class="variable-row__study">
+            <a
+              :href="studyUrl(row)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="variable-row__study-link"
+              @click.stop
+            >
+              {{ row.title }}
+              <v-icon size="12" class="ms-1">$mdi-open-in-new</v-icon>
+            </a>
+            <div v-if="studyMeta(row)" class="variable-row__study-meta">
+              {{ studyMeta(row) }}
+            </div>
+          </div>
+
+          <div v-if="row.file_name || row.fid" class="variable-row__file">
+            <span class="variable-row__file-label">{{ t('file') }}:</span>
+            {{ row.file_name || row.fid }}
+          </div>
         </div>
       </div>
     </div>
@@ -232,14 +234,26 @@ function onPage(p) {
   min-height: 0;
 }
 
+/* One white panel for the rows, like the study cards on the grey page */
+.variable-rows-panel {
+  background: var(--catalog-surface, #fff);
+  border: 1px solid var(--catalog-border, #d0d5dd);
+  border-radius: 10px;
+  box-shadow: var(--catalog-shadow, 0 1px 3px rgba(15, 23, 42, 0.08));
+  overflow: hidden;
+}
+
 .variable-row {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--catalog-border-subtle, #e3e7ec);
   cursor: pointer;
+}
+
+.variable-row:last-child {
+  border-bottom: 0;
 }
 
 .variable-row__icon {
@@ -269,9 +283,6 @@ function onPage(p) {
   min-width: 0;
 }
 
-.variable-row:last-of-type {
-  margin-bottom: 0;
-}
 
 .variable-row__title {
   display: flex;

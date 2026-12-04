@@ -35,22 +35,23 @@ const { t } = useI18n();
 
 <style scoped>
 .view-toggle {
-  border: 1px solid var(--color-button-primary, #0071bc);
+  border: 1px solid var(--catalog-link, #1565c0);
   border-radius: 6px;
-  height: 30px !important;
+  height: 32px !important;
+  background: var(--catalog-surface, #fff);
 }
 
 .view-toggle :deep(.v-btn) {
-  font-size: 0.8rem;
+  font-size: var(--catalog-font-ui, 0.9375rem);
   letter-spacing: 0;
   text-transform: none;
   padding: 0 12px;
   border: 0 !important;
-  color: var(--color-button-primary, #0071bc) !important;
+  color: var(--catalog-link, #1565c0) !important;
 }
 
 .view-toggle :deep(.v-btn.v-btn--active) {
-  background: var(--color-button-primary, #0071bc) !important;
+  background: var(--catalog-link, #1565c0) !important;
   color: #fff !important;
 }
 

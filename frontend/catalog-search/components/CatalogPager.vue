@@ -118,7 +118,7 @@ function goPrev() {
 <style scoped>
 .catalog-pager {
   margin-top: 24px;
-  font-size: 0.8125rem;
+  font-size: var(--catalog-font-ui, 0.9375rem);
 }
 
 .catalog-pager__bar {
@@ -148,8 +148,8 @@ function goPrev() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 28px;
-  height: 28px;
+  min-width: 34px;
+  height: 34px;
   padding: 0 6px;
   border: 0;
   border-radius: 6px;
@@ -190,7 +190,7 @@ function goPrev() {
 
 .catalog-pager__note {
   margin: 8px 0 0;
-  font-size: 0.75rem;
+  font-size: var(--catalog-font-small, 0.8125rem);
   color: var(--catalog-text-muted, rgba(26, 35, 50, 0.68));
 }
 

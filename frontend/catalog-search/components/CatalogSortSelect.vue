@@ -1,5 +1,5 @@
 <template>
-  <div class="d-flex align-center flex-shrink-0">
+  <div class="sort-control d-flex align-center flex-shrink-0">
     <v-select
       :model-value="activeValue"
       :items="sortOptions"
@@ -7,10 +7,12 @@
       item-value="value"
       density="compact"
       variant="outlined"
+      rounded="lg"
       hide-details
-      style="min-width: 160px;"
+      menu-icon="$mdi-chevron-down"
+      :aria-label="t('sort_by_label', 'Sort by')"
       class="sort-select"
-      :menu-props="{ contentClass: 'sort-select-menu' }"
+      :menu-props="{ contentClass: 'sort-select-menu', offset: 4 }"
       @update:model-value="onSelect"
     />
   </div>
@@ -54,31 +56,94 @@ function onSelect(composite) {
 </script>
 
 <style scoped>
+.sort-select {
+  min-width: 180px;
+}
+
+/* White field with the same border, radius and height as the other toolbar controls */
+.sort-select :deep(.v-field) {
+  min-height: 36px;
+  background: var(--catalog-surface, #fff);
+  color: var(--catalog-text, #1a2332);
+  box-shadow: var(--catalog-shadow, 0 1px 3px rgba(15, 23, 42, 0.08));
+  cursor: pointer;
+}
+
+.sort-select :deep(.v-field__outline) {
+  --v-field-border-opacity: 1;
+  color: var(--catalog-border, #d0d5dd);
+}
+
+.sort-select:hover :deep(.v-field__outline) {
+  color: var(--catalog-text-faint, #5b6473);
+}
+
+.sort-select :deep(.v-field--focused .v-field__outline) {
+  color: var(--catalog-link, #1565c0);
+}
+
 .sort-select :deep(.v-field__input) {
-  font-size: var(--catalog-font-ui, 0.875rem);
-  padding-top: 2px;
-  padding-bottom: 2px;
-  min-height: unset;
+  min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--catalog-font-ui, 0.9375rem);
 }
 
 .sort-select :deep(.v-select__selection-text) {
-  font-size: var(--catalog-font-ui, 0.875rem);
+  font-size: var(--catalog-font-ui, 0.9375rem);
+  font-weight: 600;
+  color: var(--catalog-text, #1a2332);
 }
 
-.sort-select :deep(.v-field) {
-  min-height: 28px;
+.sort-select :deep(.v-field__append-inner .v-icon) {
+  opacity: 1;
+  color: var(--catalog-text-muted, #485262);
+}
+
+/* On phones the select takes the space and the label stays short */
+@media (max-width: 599px) {
+  .sort-select {
+    min-width: 150px;
+  }
 }
 </style>
 
 <style>
+/* The menu is teleported, so these styles are not scoped */
+.sort-select-menu .v-list {
+  padding: 4px;
+  border: 1px solid var(--catalog-border, #d0d5dd);
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14) !important;
+}
+
 .sort-select-menu .v-list-item {
-  min-height: 30px !important;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  min-height: 36px !important;
+  padding: 4px 12px !important;
+  border-radius: 6px !important;
 }
 
 .sort-select-menu .v-list-item-title {
-  font-size: var(--catalog-font-ui, 0.875rem) !important;
-  line-height: 1.25;
+  font-size: var(--catalog-font-ui, 0.9375rem) !important;
+  line-height: 1.3;
+  color: var(--catalog-text, #1a2332);
+}
+
+.sort-select-menu .v-list-item:hover > .v-list-item__overlay {
+  opacity: 0.05;
+}
+
+/* The chosen sort: blue text on a light blue row, not Vuetify's faint primary overlay */
+.sort-select-menu .v-list-item--active {
+  background: #e8f0fb;
+}
+
+.sort-select-menu .v-list-item--active > .v-list-item__overlay {
+  opacity: 0 !important;
+}
+
+.sort-select-menu .v-list-item--active .v-list-item-title {
+  color: var(--catalog-link, #1565c0);
+  font-weight: 600;
 }
 </style>

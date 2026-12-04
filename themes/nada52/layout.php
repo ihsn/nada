@@ -34,7 +34,7 @@ $use_cdn = true;
 
 ?>
 <!DOCTYPE html>
-<html>
+<html lang="<?php echo html_escape(ci_lang_to_iso()); ?>">
 
 <head>
     <?php require_once 'head.php'; ?>
@@ -42,11 +42,13 @@ $use_cdn = true;
 
 <body>
 
+    <a class="skip-link sr-only sr-only-focusable" href="#main-content"><?php echo t('skip_to_main_content'); ?></a>
+
     <!-- site header -->
     <?php include_once 'header.php'; ?>
 
     <!-- page body -->
-    <div class="wp-page-body <?php echo $content_wrap_class; ?>">
+    <div id="main-content" tabindex="-1" class="wp-page-body <?php echo $content_wrap_class; ?>">
 
         <div class="body-content-wrap theme-nada-2">
 
