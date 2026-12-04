@@ -208,17 +208,25 @@
           </a>
         </span>
         <span v-if="quickLinks.length" class="study-card-links">
-          <a
+          <v-tooltip
             v-for="link in quickLinks"
             :key="link.key"
-            :href="link.href"
-            class="study-card-link"
-            :class="`study-card-link--${link.key}`"
-            :title="link.label"
-            :aria-label="link.label"
+            :text="link.label"
+            location="top"
+            open-delay="150"
           >
-            <v-icon :icon="link.icon" size="16" aria-hidden="true" />
-          </a>
+            <template #activator="{ props: tooltipProps }">
+              <a
+                v-bind="tooltipProps"
+                :href="link.href"
+                class="study-card-link"
+                :class="`study-card-link--${link.key}`"
+                :aria-label="link.label"
+              >
+                <v-icon :icon="link.icon" class="study-card-link__icon" aria-hidden="true" />
+              </a>
+            </template>
+          </v-tooltip>
         </span>
       </div>
     </v-card-text>
@@ -363,27 +371,14 @@ const citationsUrl = computed(() =>
 const MICRODATA_TYPES = ['survey', 'microdata', 'geospatial'];
 
 /**
- * Icon-only links at the end of the footer, always in this order: data dictionary, PDF, API, get microdata.
+ * Icon-only links at the end of the footer: PDF, then API.
  * has_data_api and pdf are added by the server (one query per page); the rest come from the row's own columns.
  */
 const quickLinks = computed(() => {
   const row = props.row;
   const type = datasetType.value;
   const studyUrl = (tab) => joinSiteUrl(siteUrl.value, `catalog/${row.id}/${tab}`);
-  const dataUnavailable = !row.form_model || row.form_model === 'data_na';
   const links = [];
-
-  const varcount = Number(row.varcount) || 0;
-  if (MICRODATA_TYPES.includes(type) && varcount > 0) {
-    links.push({
-      key: 'dictionary',
-      icon: '$mdi-format-list-bulleted',
-      href: studyUrl('data-dictionary'),
-      label: type === 'geospatial'
-        ? t('card_link_feature_catalogue', 'Feature catalogue')
-        : t('card_link_data_dictionary', 'Data dictionary (%s variables)', varcount.toLocaleString()),
-    });
-  }
 
   const pdf = row.pdf;
   if (type === 'document' && pdf?.resource_id) {
@@ -411,15 +406,6 @@ const quickLinks = computed(() => {
       icon: '$mdi-api',
       href: studyUrl('indicator-data-api'),
       label: t('card_link_data_api', 'Data available via API'),
-    });
-  }
-
-  if ((type === 'survey' || type === 'microdata') && !dataUnavailable) {
-    links.push({
-      key: 'microdata',
-      icon: '$mdi-database-arrow-down',
-      href: studyUrl('get-microdata'),
-      label: t('card_link_get_microdata', 'Get microdata'),
     });
   }
 
@@ -876,21 +862,21 @@ function collectionUrl(repositoryid) {
 }
 
 .study-card .study-card-link {
+  /* No box at rest: the 30px area is the click target around the 20px icon */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--catalog-border-subtle, rgba(15, 23, 42, 0.11));
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.02);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   color: var(--catalog-text-secondary, rgba(26, 35, 50, 0.82));
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
+/* Hover: a faint circle in the icon's own colour */
 .study-card .study-card-link:hover {
-  border-color: rgba(21, 101, 192, 0.35);
-  background: rgba(21, 101, 192, 0.06);
+  background: color-mix(in srgb, var(--link-hue, #1565c0) 12%, transparent);
+  transform: scale(1.08);
 }
 
 .study-card .study-card-link:focus-visible {
@@ -898,16 +884,28 @@ function collectionUrl(repositoryid) {
   outline-offset: 1px;
 }
 
-.study-card-link--dictionary :deep(.v-icon) { color: #1565c0; }
-.study-card-link--pdf :deep(.v-icon)        { color: #c62828; }
-.study-card-link--api :deep(.v-icon)        { color: #00695c; }
-.study-card-link--microdata :deep(.v-icon)  { color: #005a8c; }
+/* Size set here, not with the size prop, so the phone rule below can make it larger */
+.study-card .study-card-link :deep(.study-card-link__icon) {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.study-card-link--pdf { --link-hue: #c62828; }
+.study-card-link--api { --link-hue: #00695c; }
+.study-card .study-card-link :deep(.v-icon) { color: var(--link-hue); }
 
 /* Larger tap targets on phones, where there is no hover tooltip */
 @media (max-width: 600px) {
   .study-card .study-card-link {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .study-card .study-card-link :deep(.study-card-link__icon) {
+    font-size: 24px;
+    width: 24px;
+    height: 24px;
   }
 }
 

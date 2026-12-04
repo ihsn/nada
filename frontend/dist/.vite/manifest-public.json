@@ -1,6 +1,10 @@
 {
-  "_CatalogStudySemanticPages-BKgC2eYl.js": {
-    "file": "assets/public/CatalogStudySemanticPages-BKgC2eYl.js",
+  "_CatalogStudySemanticPages-BqfTtwZh.css": {
+    "file": "assets/public/CatalogStudySemanticPages-BqfTtwZh.css",
+    "src": "_CatalogStudySemanticPages-BqfTtwZh.css"
+  },
+  "_CatalogStudySemanticPages-Bs5-daTY.js": {
+    "file": "assets/public/CatalogStudySemanticPages-Bs5-daTY.js",
     "name": "CatalogStudySemanticPages",
     "isDynamicEntry": true,
     "imports": [
@@ -16,10 +20,6 @@
     "css": [
       "assets/public/CatalogStudySemanticPages-BqfTtwZh.css"
     ]
-  },
-  "_CatalogStudySemanticPages-BqfTtwZh.css": {
-    "file": "assets/public/CatalogStudySemanticPages-BqfTtwZh.css",
-    "src": "_CatalogStudySemanticPages-BqfTtwZh.css"
   },
   "_IndicatorEmbedDialog-DZRD_ERG.css": {
     "file": "assets/public/IndicatorEmbedDialog-DZRD_ERG.css",
@@ -326,14 +326,14 @@
     ]
   },
   "catalog-search/components/CatalogDocumentPdfDialog.vue": {
-    "file": "assets/public/CatalogDocumentPdfDialog-BwaxGSB-.js",
+    "file": "assets/public/CatalogDocumentPdfDialog-Cvx9IGlI.js",
     "name": "CatalogDocumentPdfDialog",
     "src": "catalog-search/components/CatalogDocumentPdfDialog.vue",
     "isDynamicEntry": true,
     "imports": [
       "_VApp-CdSilHmz.js",
       "_siteUrl-cvfr9436.js",
-      "_CatalogStudySemanticPages-BKgC2eYl.js",
+      "_CatalogStudySemanticPages-Bs5-daTY.js",
       "_VChip-Dy4h6nfc.js",
       "_VCard-g8HXWKDv.js",
       "_VDialog-CRlzsLXD.js",
@@ -342,6 +342,7 @@
       "_VMain-DppjycXv.js",
       "_VSelect-UQebVOA3.js",
       "_VRow--wauwpXH.js",
+      "_VTooltip-DyhqXfoE.js",
       "_VContainer-CZWM7SqC.js",
       "_VSwitch-D3gmxtrg.js"
     ],
@@ -350,7 +351,7 @@
     ]
   },
   "catalog-search/components/CatalogImageGallery.vue": {
-    "file": "assets/public/CatalogImageGallery-bAqLYAOC.js",
+    "file": "assets/public/CatalogImageGallery-fdCvE_fl.js",
     "name": "CatalogImageGallery",
     "src": "catalog-search/components/CatalogImageGallery.vue",
     "isDynamicEntry": true,
@@ -373,7 +374,7 @@
     ]
   },
   "catalog-search/components/CatalogStudyVariableMatches.vue": {
-    "file": "assets/public/CatalogStudyVariableMatches-L1je0Tqu.js",
+    "file": "assets/public/CatalogStudyVariableMatches-DZQChOwf.js",
     "name": "CatalogStudyVariableMatches",
     "src": "catalog-search/components/CatalogStudyVariableMatches.vue",
     "isDynamicEntry": true,
@@ -387,6 +388,7 @@
       "_VSelect-UQebVOA3.js",
       "_VRow--wauwpXH.js",
       "_VCard-g8HXWKDv.js",
+      "_VTooltip-DyhqXfoE.js",
       "_VContainer-CZWM7SqC.js",
       "_VSwitch-D3gmxtrg.js"
     ],
@@ -398,7 +400,7 @@
     ]
   },
   "catalog-search/components/CatalogVariableCompareCart.vue": {
-    "file": "assets/public/CatalogVariableCompareCart-BlDU3ETJ.js",
+    "file": "assets/public/CatalogVariableCompareCart-B4T9BhT4.js",
     "name": "CatalogVariableCompareCart",
     "src": "catalog-search/components/CatalogVariableCompareCart.vue",
     "isDynamicEntry": true,
@@ -412,6 +414,7 @@
       "_VSelect-UQebVOA3.js",
       "_VRow--wauwpXH.js",
       "_VCard-g8HXWKDv.js",
+      "_VTooltip-DyhqXfoE.js",
       "_VContainer-CZWM7SqC.js",
       "_VSwitch-D3gmxtrg.js"
     ],
@@ -423,7 +426,7 @@
     ]
   },
   "catalog-search/components/CatalogVariableDetailDialog.vue": {
-    "file": "assets/public/CatalogVariableDetailDialog-BbVoHMyF.js",
+    "file": "assets/public/CatalogVariableDetailDialog-zzZJKAib.js",
     "name": "CatalogVariableDetailDialog",
     "src": "catalog-search/components/CatalogVariableDetailDialog.vue",
     "isDynamicEntry": true,
@@ -438,6 +441,7 @@
       "_VMain-DppjycXv.js",
       "_preload-helper-PPVm8Dsz.js",
       "_VRow--wauwpXH.js",
+      "_VTooltip-DyhqXfoE.js",
       "_VContainer-CZWM7SqC.js",
       "_VSwitch-D3gmxtrg.js"
     ],
@@ -446,7 +450,7 @@
     ]
   },
   "catalog-search/components/CatalogVariableResultsList.vue": {
-    "file": "assets/public/CatalogVariableResultsList-4Mj8LXjr.js",
+    "file": "assets/public/CatalogVariableResultsList-1sW3AHNe.js",
     "name": "CatalogVariableResultsList",
     "src": "catalog-search/components/CatalogVariableResultsList.vue",
     "isDynamicEntry": true,
@@ -461,6 +465,7 @@
       "_VMain-DppjycXv.js",
       "_VRow--wauwpXH.js",
       "_VCard-g8HXWKDv.js",
+      "_VTooltip-DyhqXfoE.js",
       "_VContainer-CZWM7SqC.js",
       "_VSwitch-D3gmxtrg.js"
     ],
@@ -498,7 +503,7 @@
     ]
   },
   "catalog-search/main.js": {
-    "file": "assets/public/catalog_search-BpLMhrOx.js",
+    "file": "assets/public/catalog_search-DmjtRaxq.js",
     "name": "catalog_search",
     "src": "catalog-search/main.js",
     "isEntry": true,
@@ -511,11 +516,12 @@
       "_VSelect-UQebVOA3.js",
       "_VRow--wauwpXH.js",
       "_VCard-g8HXWKDv.js",
+      "_VTooltip-DyhqXfoE.js",
       "_VContainer-CZWM7SqC.js",
       "_VSwitch-D3gmxtrg.js"
     ],
     "dynamicImports": [
-      "_CatalogStudySemanticPages-BKgC2eYl.js",
+      "_CatalogStudySemanticPages-Bs5-daTY.js",
       "catalog-search/components/CatalogStudyVariableMatches.vue",
       "catalog-search/components/SemanticHitDebug.vue",
       "catalog-search/components/CatalogImageGallery.vue",
@@ -524,7 +530,7 @@
       "catalog-search/components/CatalogVariableCompareCart.vue"
     ],
     "css": [
-      "assets/public/catalog_search-Cu2v6UFf.css"
+      "assets/public/catalog_search-BApmDcmA.css"
     ]
   },
   "catalog/study_data_api_public/main.js": {

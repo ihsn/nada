@@ -473,12 +473,9 @@ $lang['compare_n']="Compare (%d)";
 $lang['clear_selection']="Clear selection";
 
 // study card quick links (icon tooltips)
-$lang['card_link_data_dictionary']="Data dictionary (%s variables)";
-$lang['card_link_feature_catalogue']="Feature catalogue";
 $lang['card_link_pdf']="Open PDF in viewer";
 $lang['card_link_pdf_n']="Open PDF in viewer (%d PDFs)";
 $lang['card_link_data_api']="Data available via API";
-$lang['card_link_get_microdata']="Get microdata";
 
 // Public study page: data tables Data API (frontend/catalog/study_data_api_public)
 $lang['table_data_api_page_heading']="Data API";
