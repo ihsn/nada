@@ -1765,6 +1765,7 @@ values
 ('data_class','Data classifications','core',1),
 ('dtype','License','core',1),
 ('country','Countries','core',1),
+('region','Regions','core',1),
 ('collection','Collections','core',1),
 ('type','Data types','core',1),
 ('tag','Tags','core',1),

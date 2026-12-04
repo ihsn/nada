@@ -72,7 +72,7 @@ export function useCatalogSearch() {
   const facets             = ref(null);
   const tabs               = ref(null);
   const site               = ref(null);
-  const enabledFilters     = ref([]);
+  const enabledFilters     = ref(null); // null until the server sends the tab's list; [] = no facets
   const relatedCollections = ref({});
   const loading            = ref(false);
   const error              = ref(null);

@@ -8,7 +8,7 @@
 
     <div class="d-flex align-center mb-4">
       <v-btn icon="mdi-arrow-left" variant="text" size="small" @click="router.push('/')" />
-      <h1 class="text-h5 font-weight-medium ml-2">Create Facet</h1>
+      <h1 class="text-h5 font-weight-medium ml-2">{{ t('facets_create', 'Create Facet') }}</h1>
     </div>
 
     <v-alert v-if="error" type="error" class="mb-4" density="compact" closable @click:close="error = null">
@@ -18,9 +18,9 @@
     <FacetForm :form="form" />
 
     <div class="d-flex justify-end ga-2" style="margin-top: 32px">
-      <v-btn variant="text" @click="router.push('/')">Cancel</v-btn>
+      <v-btn variant="text" @click="router.push('/')">{{ t('facets_cancel', 'Cancel') }}</v-btn>
       <v-btn color="primary" variant="flat" prepend-icon="mdi-content-save" :loading="saving" @click="submit">
-        Save
+        {{ t('facets_save', 'Save') }}
       </v-btn>
     </div>
   </div>
@@ -31,10 +31,12 @@ import { ref, reactive, computed, inject } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAppConfig } from '@/shared/composables/useAppConfig';
 import { APP_CONFIG_KEY } from '@/shared/composables/useAppConfig';
+import { useI18n } from '@/shared/composables/useI18n';
 import { useFacetsApi } from '../composables/useFacetsApi';
 import FacetForm from '../components/FacetForm.vue';
 
 const router = useRouter();
+const { t } = useI18n();
 const { siteUrl } = useAppConfig();
 const { saveFacet } = useFacetsApi();
 
@@ -43,9 +45,9 @@ const dataTypes = config.dataTypes || [];
 
 const siteBaseUrl = computed(() => String(siteUrl.value || '').replace(/\/$/, ''));
 const breadcrumbItems = computed(() => [
-  { title: 'Admin',  href: `${siteBaseUrl.value}/admin` },
-  { title: 'Facets', href: `${siteBaseUrl.value}/admin/facets` },
-  { title: 'Create', disabled: true },
+  { title: t('facets_admin', 'Admin'),  href: `${siteBaseUrl.value}/admin` },
+  { title: t('facets_title', 'Facets'), href: `${siteBaseUrl.value}/admin/facets` },
+  { title: t('facets_crumb_create', 'Create'), disabled: true },
 ]);
 
 function buildEmptyOptions() {
@@ -77,9 +79,9 @@ async function submit() {
       enabled:    form.enabled,
       mappings:   form.options,
     });
-    router.push('/');
+    router.push({ path: '/', query: { saved: form.name, custom: '1' } });
   } catch (e) {
-    error.value = e?.response?.data?.message || e.message || 'Save failed.';
+    error.value = e?.response?.data?.message || e.message || t('facets_save_failed', 'Save failed.');
   } finally {
     saving.value = false;
   }

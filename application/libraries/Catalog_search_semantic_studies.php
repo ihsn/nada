@@ -216,8 +216,14 @@ class catalog_search_semantic_studies extends catalog_search_semantic_base
 
         $filters = $this->variable_api_filters();
         if ($filters === null) {
-            // a country or data access filter whose values match nothing: no variable can match, nothing to ask the API
+            // a country, data access or custom facet filter whose values match nothing: no variable can match,
+            // nothing to ask the API
             return $this->with_offset_paging(['found' => 0, 'total' => 0, 'limit' => $limit, 'offset' => 0, 'rows' => []]);
+        }
+        if (count($filters['sids'] ?? []) > self::API_MAX_SIDS) {
+            // custom facets selected more studies than the API takes: the database search applies them itself
+            $this->refuse_cursor($cursor, 'a search the catalog database serves (more than ' . self::API_MAX_SIDS . ' studies selected)');
+            return $this->with_offset_paging($this->database_search()->vsearch($limit, $offset));
         }
 
         $body = $this->variable_request($keywords, $filters, $limit, $offset, $cursor);
@@ -336,7 +342,49 @@ class catalog_search_semantic_studies extends catalog_search_semantic_base
             $filters['repository'] = $repo;
         }
 
+        // Custom facets: the variable search has no facet filter, so the studies they select are sent as sids.
+        $sids = $this->user_facet_study_ids();
+        if ($sids === false) {
+            return null;
+        }
+        if ($sids !== null) {
+            $filters['sids'] = $sids;
+        }
+
         return $filters;
+    }
+
+    /**
+     * The studies the selected custom facets allow: for each facet, studies with any of its selected terms; across
+     * facets, studies that match every facet (as the study search applies them).
+     *
+     * @return int[]|false|null null: no custom facet selected; false: none can match (invalid values or no study)
+     */
+    private function user_facet_study_ids()
+    {
+        $facets = $this->resolve_user_facets();
+        if ($facets === false) {
+            return false;
+        }
+        if (empty($facets)) {
+            return null;
+        }
+
+        $sids = null;
+        foreach ($facets as $terms) {
+            $rows = $this->ci->db->select('DISTINCT sid', false)
+                ->where_in('term_id', $terms)
+                ->get('survey_facets')
+                ->result_array();
+            $ids = array_map('intval', array_column($rows, 'sid'));
+            $sids = $sids === null ? $ids : array_values(array_intersect($sids, $ids));
+            if (empty($sids)) {
+                return false;
+            }
+        }
+        sort($sids);
+
+        return $sids;
     }
 
     /** The POST /variables/search body: no query for a browse, and the cursor in place of the offset when given. */

@@ -350,19 +350,12 @@ class Catalog extends MY_REST_Controller
 			$params['collections'] = explode(',', xss_clean($col));
 		}		
 
-		//custom facet filters by data type
-		$custom_filters_by_data_type=(array)json_decode($this->config->item('facets_'.'all'),true);
-
-		//list of user defined enabled filters
+		//Enabled user-defined facets are passed through raw, whichever catalog tab shows them. Core
+		//filters (dtype, type, country, region, collection, ...) are parsed and validated above;
+		//disabled facets are ignored.
 		$custom_filters_list_active=array_keys($this->Facet_model->select_all($facet_type='user', $is_enabled=1));
 
-		//Only user-defined facets are passed through raw. The facets_all list also contains core
-		//filters (dtype, type, country, region, collection, ...) which are parsed and validated
-		//above — passing those through here would overwrite the parsed values with raw input.
-		foreach($custom_filters_by_data_type as $custom_filter){
-			if (!in_array($custom_filter, $custom_filters_list_active, true)){
-				continue;
-			}
+		foreach($custom_filters_list_active as $custom_filter){
 			if ($this->input->get($custom_filter)){
 				$params[$custom_filter]=xss_clean($this->input->get($custom_filter));
 			}
@@ -1525,7 +1518,8 @@ class Catalog extends MY_REST_Controller
 			$this->load->model('Facet_model');
 			$this->load->model('Search_helper_model');
 			
-			$filters=$this->Facet_model->select_all();
+			// disabled facets are not filters
+			$filters=$this->Facet_model->select_all(null, 1);
 			$filters_list=array_keys($filters);
 			$result=[];
 

@@ -2,20 +2,23 @@
   <div>
     <!-- Facet details -->
     <v-card elevation="1" class="mb-4">
-      <v-card-title class="text-subtitle-1 font-weight-medium pa-4 pb-3">Facet Details</v-card-title>
+      <v-card-title class="text-subtitle-1 font-weight-medium pa-4 pb-3">{{ t('facets_details', 'Facet Details') }}</v-card-title>
       <v-divider />
       <v-card-text class="pa-4">
+        <v-alert v-if="system" type="info" variant="tonal" density="compact" class="mb-4">
+          {{ t('facets_system_notice', 'This is a system facet. Only its title can be changed; its values come from NADA. Choose the catalog tabs it shows on under "Facets by data type".') }}
+        </v-alert>
         <v-row>
           <v-col cols="12" md="3">
             <div class="field-group">
-              <label class="field-label">Name <span class="text-error">*</span></label>
+              <label class="field-label">{{ t('facets_name', 'Name') }} <span class="text-error">*</span></label>
               <v-text-field
                 v-model="form.name"
                 variant="outlined"
                 density="compact"
                 hide-details="auto"
-                placeholder="A short name with no spaces"
-                hint="Used as the unique identifier"
+                :placeholder="t('facets_name_placeholder', 'A short name with no spaces')"
+                :hint="t('facets_name_hint', 'Used as the unique identifier')"
                 persistent-hint
                 :disabled="nameDisabled"
               />
@@ -23,25 +26,27 @@
           </v-col>
           <v-col cols="12" md="5">
             <div class="field-group">
-              <label class="field-label">Title <span class="text-error">*</span></label>
+              <label class="field-label">{{ t('facets_field_title', 'Title') }} <span class="text-error">*</span></label>
               <v-text-field
                 v-model="form.title"
                 variant="outlined"
                 density="compact"
                 hide-details="auto"
-                placeholder="Display title"
+                :placeholder="t('facets_title_placeholder', 'Display title')"
               />
             </div>
           </v-col>
-          <v-col cols="12" md="2">
+          <v-col v-if="!system" cols="12" md="4">
             <div class="field-group">
-              <label class="field-label">Status <span class="text-error">*</span></label>
+              <label class="field-label">{{ t('facets_status', 'Status') }} <span class="text-error">*</span></label>
               <v-select
                 v-model="form.enabled"
                 variant="outlined"
                 density="compact"
-                hide-details
-                :items="[{ title: 'Enabled', value: '1' }, { title: 'Disabled', value: '0' }]"
+                hide-details="auto"
+                :hint="t('facets_status_hint', 'Disabled: hidden on every catalog tab and not indexed')"
+                persistent-hint
+                :items="[{ title: t('facets_enabled', 'Enabled'), value: '1' }, { title: t('facets_disabled', 'Disabled'), value: '0' }]"
               />
             </div>
           </v-col>
@@ -50,8 +55,8 @@
     </v-card>
 
     <!-- Mappings -->
-    <v-card elevation="1">
-      <v-card-title class="text-subtitle-1 font-weight-medium pa-4 pb-3">Mappings</v-card-title>
+    <v-card v-if="!system" elevation="1">
+      <v-card-title class="text-subtitle-1 font-weight-medium pa-4 pb-3">{{ t('facets_mappings', 'Mappings') }}</v-card-title>
       <v-divider />
       <v-data-table
         :headers="tableHeaders"
@@ -88,7 +93,7 @@
                 density="compact"
                 hide-details
                 clearable
-                :placeholder="isSubfieldEnabled(dtype, form.options[dtype].field) && !getSubfieldItems(dtype, form.options[dtype].field).length ? 'Custom value…' : ''"
+                :placeholder="isSubfieldEnabled(dtype, form.options[dtype].field) && !getSubfieldItems(dtype, form.options[dtype].field).length ? t('facets_custom_value', 'Custom value…') : ''"
                 class="my-1"
               />
             </td>
@@ -101,7 +106,7 @@
                 density="compact"
                 hide-details
                 clearable
-                :placeholder="getSubfieldItems(dtype, form.options[dtype].field).length ? '' : 'Custom value…'"
+                :placeholder="getSubfieldItems(dtype, form.options[dtype].field).length ? '' : t('facets_custom_value', 'Custom value…')"
                 class="my-1"
               />
             </td>
@@ -125,28 +130,32 @@
 <script setup>
 import { inject } from 'vue';
 import { APP_CONFIG_KEY } from '@/shared/composables/useAppConfig';
+import { useI18n } from '@/shared/composables/useI18n';
 
 const props = defineProps({
   form:         { type: Object,  required: true },
   nameDisabled: { type: Boolean, default: false },
+  /** System (core) facet: only the title can be edited. */
+  system:       { type: Boolean, default: false },
 });
 
+const { t } = useI18n();
 const config    = inject(APP_CONFIG_KEY, window.APP_CONFIG || {});
 const dataTypes = config.dataTypes || [];
 const fields    = config.fields    || {};
 const typeLabels = config.dataTypeLabels || {};
 
 const tableHeaders = [
-  { title: 'Data Type',    key: 'dtype',        sortable: false, width: 130 },
-  { title: 'Field',        key: 'field',        sortable: false, minWidth: 200 },
-  { title: 'Subfield',     key: 'subfield',     sortable: false, minWidth: 180, subtitle: '(composite types)' },
-  { title: 'Filter',       key: 'filter',       sortable: false, minWidth: 180 },
-  { title: 'Filter Value', key: 'filter_value', sortable: false, minWidth: 160 },
+  { title: t('facets_col_data_type', 'Data Type'),       key: 'dtype',        sortable: false, width: 130 },
+  { title: t('facets_col_field', 'Field'),               key: 'field',        sortable: false, minWidth: 200 },
+  { title: t('facets_col_subfield', 'Subfield (composite types)'), key: 'subfield', sortable: false, minWidth: 180 },
+  { title: t('facets_col_filter', 'Filter'),             key: 'filter',       sortable: false, minWidth: 180 },
+  { title: t('facets_col_filter_value', 'Filter Value'), key: 'filter_value', sortable: false, minWidth: 160 },
 ];
 
 function getFieldItems(dtype) {
   const typeFields = fields[dtype] || {};
-  const items = [{ text: '— Select —', value: '' }];
+  const items = [{ text: t('facets_select', '— Select —'), value: '' }];
   for (const [key, field] of Object.entries(typeFields)) {
     if (!field) continue;
     if (field.items)                  items.push({ text: key + ' *', value: key });
@@ -207,11 +216,5 @@ function fieldChanged(dtype, fieldKey) {
   font-weight: 600;
   color: rgba(0, 0, 0, 0.7);
   margin-bottom: 4px;
-}
-.mappings-table :deep(th:nth-child(3) .v-data-table-header__content::after) {
-  content: ' (composite types)';
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: rgba(0, 0, 0, 0.5);
 }
 </style>

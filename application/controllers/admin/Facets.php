@@ -9,6 +9,7 @@ class Facets extends MY_Controller {
 		$this->load->model('Dataset_model');
     	
 		$this->lang->load('general');
+		$this->lang->load('facets');
 		$this->acl_manager->has_access_or_die('facets', 'edit');
 		//$this->output->enable_profiler(TRUE);	
 	}

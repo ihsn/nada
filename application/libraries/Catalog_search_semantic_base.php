@@ -100,7 +100,7 @@ abstract class catalog_search_semantic_base
         }
 
         $this->ci->load->model('Facet_model');
-        $this->user_facets = $this->ci->Facet_model->select_all('user');
+        $this->user_facets = $this->ci->Facet_model->select_all('user', 1);
         $this->params      = $params;
 
         foreach ($params as $key => $value) {

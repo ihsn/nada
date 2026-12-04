@@ -19,18 +19,33 @@ class Facets extends MY_REST_Controller
     }
 
 
-    // GET /api/admin/facets — list all user facets with term counts
+    // GET /api/admin/facets — all facets (system first, then custom) with term counts and the
+    // catalog tabs each one is shown on (after inheritance; none when disabled)
     public function index_get()
     {
         $this->require_access('facets', 'view');
 
         try {
-            $rows   = $this->Facet_model->select_terms_counts_detailed();
+            $rows  = $this->Facet_model->select_terms_counts_detailed();
+            $lists = $this->Facet_model->resolved_tab_lists();
+
             $facets = array();
             foreach ((array) $rows as $row) {
-                if ($row['facet_type'] === 'core') { continue; }
+                $row['enabled'] = (int) $row['enabled'];
+                $row['total']   = (int) $row['total'];
+                $row['tabs']    = array();
+                foreach ($lists as $key => $names) {
+                    if (in_array($row['name'], $names, true)) {
+                        $row['tabs'][] = $key;
+                    }
+                }
                 $facets[] = $row;
             }
+            usort($facets, function ($a, $b) {
+                $ac = $a['facet_type'] === 'core' ? 0 : 1;
+                $bc = $b['facet_type'] === 'core' ? 0 : 1;
+                return $ac === $bc ? strcasecmp((string) $a['title'], (string) $b['title']) : $ac - $bc;
+            });
             $this->set_response(array('status' => 'success', 'facets' => $facets), REST_Controller::HTTP_OK);
         } catch (Exception $e) {
             $this->set_response(array('status' => 'error', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
@@ -84,21 +99,19 @@ class Facets extends MY_REST_Controller
         $this->require_access('facets', 'view');
 
         try {
-            $this->load->model('Configurations_model');
-            $data_types = $this->Facet_model->ordering_types();
-            $ordering   = array();
-            $inherited  = array();
-            foreach ($data_types as $type) {
-                $value = $this->Configurations_model->get_config_item('facets_' . $type);
-                // No setting: the catalog shows the facets_all list for this tab, so show that here too.
-                if ($type !== 'all' && ($value === null || $value === '')) {
-                    $value = $this->Configurations_model->get_config_item('facets_all');
-                    $inherited[] = $type;
-                }
-                $ordering[$type] = (array) json_decode((string) $value);
+            // ordering: each type's stored list; null when the type has no setting (it uses the
+            // All list; for All itself, every enabled facet).
+            $ordering = $this->Facet_model->tab_settings();
+            $facets   = array();
+            foreach ($this->Facet_model->select_all() as $name => $row) {
+                $facets[$name] = array(
+                    'name'       => $row['name'],
+                    'title'      => $row['title'],
+                    'facet_type' => $row['facet_type'],
+                    'enabled'    => (int) $row['enabled'],
+                );
             }
-            $facets = $this->Facet_model->select_all();
-            $this->set_response(array('status' => 'success', 'ordering' => $ordering, 'inherited' => $inherited, 'facets' => $facets), REST_Controller::HTTP_OK);
+            $this->set_response(array('status' => 'success', 'ordering' => $ordering, 'facets' => $facets), REST_Controller::HTTP_OK);
         } catch (Exception $e) {
             $this->set_response(array('status' => 'error', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
         }
@@ -209,23 +222,44 @@ class Facets extends MY_REST_Controller
 		$this->require_access('facets', 'edit');
 
 		try{
+            // JSON body: {"tabs": {"all": ["year", ...], "microdata": null, ...}}. A list (empty
+            // allowed: the tab shows no facets) is stored as facets_<type>; null removes the
+            // setting, so the tab uses the All list again (for All: every enabled facet). Types
+            // left out are not changed.
             $this->load->model("Configurations_model");
-            $options=$this->input->post(null,true);
+            $input = $this->raw_json_input();
+            if (!is_array($input) || !isset($input['tabs']) || !is_array($input['tabs'])) {
+                throw new Exception('JSON body with "tabs" required');
+            }
 
-            $data_types=$this->Facet_model->ordering_types();
+            $known = array_keys($this->Facet_model->select_all());
+            $saved = array();
 
-            $data=array();
-
-            foreach($data_types as $type){
-                if (isset($options[$type])){
-                    $data=array_keys($options[$type]);
-                    $result=$this->Configurations_model->upsert($name='facets_'.$type, json_encode($data));
+            foreach ($this->Facet_model->ordering_types() as $type) {
+                if (!array_key_exists($type, $input['tabs'])) {
+                    continue;
                 }
+                $list = $input['tabs'][$type];
+
+                if ($list === null) {
+                    $this->Configurations_model->delete_by_name('facets_' . $type);
+                    $saved[$type] = null;
+                    continue;
+                }
+
+                $names = array();
+                foreach ((array) $list as $name) {
+                    if (is_string($name) && in_array($name, $known, true) && !in_array($name, $names, true)) {
+                        $names[] = $name;
+                    }
+                }
+                $this->Configurations_model->upsert('facets_' . $type, json_encode($names));
+                $saved[$type] = $names;
             }
 
             $output=array(
                 'status'=>'success',
-                'options'=>$options
+                'ordering'=>$saved
             );
             $this->set_response($output, REST_Controller::HTTP_OK);			
         }
@@ -258,17 +292,36 @@ class Facets extends MY_REST_Controller
             }
 
             $existing = isset($options['name']) ? $this->Facet_model->get_facet_by_name($options['name']) : null;
+
+            // System facets: only the title can be changed.
             if ($existing && $existing['facet_type'] === 'core') {
-                throw new Exception('Core facets cannot be modified');
+                $title = isset($options['title']) ? trim((string) $options['title']) : '';
+                if ($title === '') {
+                    throw new Exception('Missing required fields: title');
+                }
+                $result = $this->Facet_model->create_facet(array('name' => $existing['name'], 'title' => $title));
+                $this->set_response(array('status' => 'success', 'result' => $result, 'values_cleared' => false), REST_Controller::HTTP_OK);
+                return;
             }
+
             $options['facet_type'] = 'user';
 
             $result=$this->Facet_model->create_facet($options);
 
+            // A disabled facet is not indexed; drop the values it has, so none are left behind
+            // (enabling it again needs a re-index).
+            $values_cleared = false;
+            if ($existing && (int) $existing['enabled'] === 1 && isset($options['enabled']) && (int) $options['enabled'] !== 1) {
+                $this->Facet_model->clear_facet_values($existing['id']);
+                $this->Facet_model->clear_facet_terms($existing['id']);
+                $values_cleared = true;
+            }
+
             $output=array(
                 'status'=>'success',
                 'options'=>$options,
-                'result'=>$result
+                'result'=>$result,
+                'values_cleared'=>$values_cleared
             );
             $this->set_response($output, REST_Controller::HTTP_OK);			
         }

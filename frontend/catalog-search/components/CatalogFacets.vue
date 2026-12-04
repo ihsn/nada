@@ -196,7 +196,8 @@ defineOptions({ name: 'CatalogFacets' });
 const props = defineProps({
   facets:         { type: Object, default: null },
   query:          { type: Object, required: true },
-  enabledFilters: { type: Array,  default: () => [] },
+  /** The tab's facets (server list). null: not known yet, show all; []: the tab shows no facets. */
+  enabledFilters: { type: Array,  default: null },
   /** True on central catalog (no active repository), like legacy !active_repo_id */
   centralCatalog: { type: Boolean, default: true },
 });
@@ -205,7 +206,7 @@ const emit = defineEmits(['change']);
 const { t } = useI18n();
 
 function facetEnabled(name) {
-  if (!props.enabledFilters.length) return true;
+  if (!Array.isArray(props.enabledFilters)) return true;
   return props.enabledFilters.includes(name);
 }
 

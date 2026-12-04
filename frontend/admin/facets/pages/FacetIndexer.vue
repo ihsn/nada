@@ -8,10 +8,10 @@
 
     <v-row align="center" class="mb-4">
       <v-col cols="12" md="8">
-        <h1 class="text-h5 font-weight-semibold text-high-emphasis mb-0">Facet Indexer</h1>
+        <h1 class="text-h5 font-weight-semibold text-high-emphasis mb-0">{{ t('facets_indexer_title', 'Facet Indexer') }}</h1>
       </v-col>
       <v-col cols="12" md="4" class="d-flex justify-end">
-        <v-btn variant="text" color="primary" @click="router.push('/')">Back to Facets</v-btn>
+        <v-btn variant="text" color="primary" @click="router.push('/')">{{ t('facets_back', 'Back to Facets') }}</v-btn>
       </v-col>
     </v-row>
 
@@ -19,7 +19,7 @@
     <v-card elevation="1" class="mb-4">
       <v-card-text class="pa-5">
         <p class="text-body-2 text-medium-emphasis mb-4">
-          The facet index is not updated automatically. After making changes to facets or catalog data, run a re-index to update the search filters.
+          {{ t('facets_indexer_help', 'The facet index is not updated automatically. After making changes to facets or catalog data, run a re-index to update the search filters.') }}
         </p>
 
         <div class="d-flex ga-3">
@@ -31,7 +31,7 @@
             :disabled="clearing"
             @click="startReindex"
           >
-            Reindex Facets
+            {{ t('facets_reindex', 'Reindex Facets') }}
           </v-btn>
           <v-btn
             v-if="indexing"
@@ -40,7 +40,7 @@
             prepend-icon="mdi-stop"
             @click="stopReindex"
           >
-            Stop
+            {{ t('facets_stop', 'Stop') }}
           </v-btn>
           <v-btn
             v-else
@@ -51,32 +51,32 @@
             :disabled="indexing"
             @click="startClear"
           >
-            Clear Index
+            {{ t('facets_clear_index', 'Clear Index') }}
           </v-btn>
         </div>
 
         <v-alert v-if="status.message" :type="status.type" density="compact" closable style="margin-top: 24px" @click:close="status.message = ''">
           {{ status.message }}
-          <strong v-if="status.count !== null"> — {{ status.count }} entries indexed</strong>
+          <strong v-if="status.count !== null"> — {{ t('facets_entries_indexed', '%d entries indexed', status.count) }}</strong>
         </v-alert>
       </v-card-text>
     </v-card>
 
     <!-- Stats card -->
-    <h2 class="text-subtitle-1 font-weight-semibold mb-3">Index Stats</h2>
+    <h2 class="text-subtitle-1 font-weight-semibold mb-3">{{ t('facets_index_stats', 'Index Stats') }}</h2>
 
     <v-card v-if="loadingStats" elevation="1">
       <v-card-text class="text-center py-12">
         <v-progress-circular indeterminate color="primary" size="64" class="mb-4" />
-        <p class="text-medium-emphasis">Loading stats…</p>
+        <p class="text-medium-emphasis">{{ t('facets_loading_stats', 'Loading stats…') }}</p>
       </v-card-text>
     </v-card>
 
     <v-card v-else-if="!stats.length" elevation="1">
       <v-card-text class="text-center py-12">
         <v-icon size="64" color="grey" class="mb-4">mdi-database-off-outline</v-icon>
-        <h2 class="text-h6 mb-2">Index is empty</h2>
-        <p class="text-medium-emphasis">Run Reindex Facets to populate the index.</p>
+        <h2 class="text-h6 mb-2">{{ t('facets_index_empty', 'Index is empty') }}</h2>
+        <p class="text-medium-emphasis">{{ t('facets_index_empty_help', 'Run "Reindex Facets" to populate the index.') }}</p>
       </v-card-text>
     </v-card>
 
@@ -97,23 +97,25 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAppConfig } from '@/shared/composables/useAppConfig';
+import { useI18n } from '@/shared/composables/useI18n';
 import { useFacetsApi } from '../composables/useFacetsApi';
 
 const router = useRouter();
+const { t } = useI18n();
 const { siteUrl } = useAppConfig();
 const { getStats, reindex, clearIndex } = useFacetsApi();
 
 const siteBaseUrl = computed(() => String(siteUrl.value || '').replace(/\/$/, ''));
 const breadcrumbItems = computed(() => [
-  { title: 'Admin',   href: `${siteBaseUrl.value}/admin` },
-  { title: 'Facets',  href: `${siteBaseUrl.value}/admin/facets` },
-  { title: 'Indexer', disabled: true },
+  { title: t('facets_admin', 'Admin'),     href: `${siteBaseUrl.value}/admin` },
+  { title: t('facets_title', 'Facets'),    href: `${siteBaseUrl.value}/admin/facets` },
+  { title: t('facets_indexer', 'Indexer'), disabled: true },
 ]);
 
 const statsHeaders = [
-  { title: 'ID',    key: 'id',    sortable: false, width: 80 },
-  { title: 'Facet', key: 'name',  sortable: false },
-  { title: 'Rows',  key: 'total', sortable: false, align: 'end' },
+  { title: t('facets_col_id', 'ID'),       key: 'id',    sortable: false, width: 80 },
+  { title: t('facets_col_facet', 'Facet'), key: 'name',  sortable: false },
+  { title: t('facets_col_rows', 'Rows'),   key: 'total', sortable: false, align: 'end' },
 ];
 
 const stats        = ref([]);
@@ -153,7 +155,7 @@ async function startReindex() {
   shouldStop      = false;
   abortController = new AbortController();
   indexing.value  = true;
-  status.message  = 'Indexing…';
+  status.message  = t('facets_indexing', 'Indexing…');
   status.type     = 'info';
   status.count    = null;
   let processed   = 0;
@@ -167,23 +169,23 @@ async function startReindex() {
       status.count  = processed;
     }
     if (shouldStop) {
-      status.message = 'Stopped';
+      status.message = t('facets_stopped', 'Stopped');
       status.type    = 'warning';
       status.count   = processed;
     } else {
-      status.message = 'Completed';
+      status.message = t('facets_completed', 'Completed');
       status.type    = 'success';
       status.count   = processed;
     }
     await refreshStats();
   } catch (e) {
     if (e.name === 'CanceledError' || e.code === 'ERR_CANCELED') {
-      status.message = 'Stopped';
+      status.message = t('facets_stopped', 'Stopped');
       status.type    = 'warning';
       status.count   = processed;
       await refreshStats();
     } else {
-      status.message = e?.response?.data?.message || e.message || 'Indexing failed';
+      status.message = e?.response?.data?.message || e.message || t('facets_indexing_failed', 'Indexing failed');
       status.type    = 'error';
     }
   } finally {
@@ -199,16 +201,16 @@ onBeforeUnmount(() => {
 
 async function startClear() {
   clearing.value = true;
-  status.message = 'Clearing…';
+  status.message = t('facets_clearing', 'Clearing…');
   status.type    = 'info';
   status.count   = null;
   try {
     await clearIndex();
-    status.message = 'Index cleared';
+    status.message = t('facets_index_cleared', 'Index cleared');
     status.type    = 'success';
     await refreshStats();
   } catch (e) {
-    status.message = e?.response?.data?.message || e.message || 'Clear failed';
+    status.message = e?.response?.data?.message || e.message || t('facets_clear_failed', 'Clear failed');
     status.type    = 'error';
   } finally {
     clearing.value = false;

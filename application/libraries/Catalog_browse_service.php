@@ -95,7 +95,14 @@ class Catalog_browse_service {
 		if ($filters_config === false || $filters_config === null || $filters_config === '') {
 			$filters_config = $this->CI->config->item('facets_all');
 		}
-		$this->enabled_filters = (array) json_decode($filters_config, true);
+
+		// Always an explicit list: an empty list means the tab shows no facets. With no setting
+		// at all, every enabled facet is shown. Disabled facets are never shown.
+		$list = null;
+		if ($filters_config !== false && $filters_config !== null && $filters_config !== '') {
+			$list = (array) json_decode($filters_config, true);
+		}
+		$this->enabled_filters = $this->CI->Facet_model->visible_facet_names($list);
 	}
 
 	/**
@@ -121,14 +128,11 @@ class Catalog_browse_service {
 
 		$this->facets['types'] = $this->CI->Search_helper_model->get_dataset_types($repo_id);
 
-		$facets_list = $this->facet_rows();
-		foreach ($facets_list as $fc) {
-			if ($fc['facet_type'] === 'user') {
-				$this->facets[$fc['name']] = array(
-					'type' => $fc['facet_type'],
-					'title' => $fc['title'],
-				);
-			}
+		foreach ($this->user_facet_rows() as $fc) {
+			$this->facets[$fc['name']] = array(
+				'type' => $fc['facet_type'],
+				'title' => $fc['title'],
+			);
 		}
 	}
 
@@ -182,22 +186,19 @@ class Catalog_browse_service {
 
 		$this->facets['types'] = $this->CI->Search_helper_model->get_dataset_types($repo_id);
 
-		$facets_list = $this->facet_rows();
-		foreach ($facets_list as $fc) {
-			if ($fc['facet_type'] === 'user') {
-				$this->facets[$fc['name']] = array(
-					'type' => $fc['facet_type'],
-					'title' => $fc['title'],
-					'values' => $this->CI->Facet_model->get_facet_values(
-						$fc['id'],
-						1,
-						'value',
-						'ASC',
-						$this->active_tab,
-						$this->CI->input->get($fc['name'])
-					),
-				);
-			}
+		foreach ($this->user_facet_rows() as $fc) {
+			$this->facets[$fc['name']] = array(
+				'type' => $fc['facet_type'],
+				'title' => $fc['title'],
+				'values' => $this->CI->Facet_model->get_facet_values(
+					$fc['id'],
+					1,
+					'value',
+					'ASC',
+					$this->active_tab,
+					$this->CI->input->get($fc['name'])
+				),
+			);
 		}
 	}
 
@@ -210,11 +211,11 @@ class Catalog_browse_service {
 		return $this->facet_rows;
 	}
 
-	/** Facet_model rows of the user-defined facets. */
+	/** Facet_model rows of the user-defined facets that are enabled (a disabled facet is off everywhere). */
 	protected function user_facet_rows()
 	{
 		return array_values(array_filter($this->facet_rows(), function ($fc) {
-			return $fc['facet_type'] === 'user';
+			return $fc['facet_type'] === 'user' && (int) $fc['enabled'] === 1;
 		}));
 	}
 

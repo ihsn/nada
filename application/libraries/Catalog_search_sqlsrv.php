@@ -77,7 +77,7 @@ class Catalog_search_sqlsrv{
 		$this->ci=& get_instance();
 
 		$this->ci->load->model("Facet_model");
-		$this->user_facets=$this->ci->Facet_model->select_all('user');
+		$this->user_facets=$this->ci->Facet_model->select_all('user', 1);
 		
 		//change default sort if regional search is ON
 		if ($this->ci->config->item("regional_search")=='yes')
@@ -1121,6 +1121,9 @@ class Catalog_search_sqlsrv{
 
 		$where_list=array('surveys.published=1', $variable, $countries, $years, $collections, $repository, $dtype, $type);
 
+		// custom facets filter the variables by their study
+		$where_list=array_merge($where_list, $this->_build_user_facet_queries());
+
 		$where='';
 		foreach($where_list as $stmt)
 		{
@@ -1167,6 +1170,9 @@ class Catalog_search_sqlsrv{
 		$type=$this->_build_dataset_type_query();
 
 		$where_list=array('surveys.published=1', $variable, $countries, $years, $collections, $repository, $dtype, $type);
+
+		// custom facets filter the variables by their study
+		$where_list=array_merge($where_list, $this->_build_user_facet_queries());
 
 		$where='';
 		foreach($where_list as $stmt)
@@ -1574,13 +1580,38 @@ class Catalog_search_sqlsrv{
 	}
 
 
+	/**
+	 * WHERE clauses (on surveys.id) for the custom facets in the search parameters: one per
+	 * facet, values any-of. Used by the variable search.
+	 *
+	 * @return string[]
+	 */
+	protected function _build_user_facet_queries()
+	{
+		$out = array();
+		foreach ($this->user_facets as $fc) {
+			if (array_key_exists($fc['name'], $this->params)) {
+				$facet_query = $this->_build_facet_query($fc['name'], $this->params[$fc['name']]);
+				if ($facet_query) {
+					$out[] = $facet_query;
+				}
+			}
+		}
+		return $out;
+	}
+
 	protected function _build_facet_query($facet_name,$values)
 	{
 		if (empty($values)){
 			return false;
 		}
-		
-		$values=(array)$values;
+
+		// a comma-separated string (the search API passes the parameter as given) or an array
+		$values = is_array($values) ? $values : explode(',', (string) $values);
+		$values = array_values(array_filter(array_map('trim', $values), 'strlen'));
+		if (empty($values)) {
+			return false;
+		}
 		foreach($values  as $idx=>$value){
 			if(!empty($value)){
 				$values[$idx]=$this->ci->db->escape($value);

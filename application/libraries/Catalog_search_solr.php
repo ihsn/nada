@@ -109,7 +109,7 @@ class Catalog_search_solr
         $this->ci = &get_instance();
         $this->ci->config->load('solr');
         $this->ci->load->model('Facet_model');
-        $this->user_facets = $this->ci->Facet_model->select_all('user');
+        $this->user_facets = $this->ci->Facet_model->select_all('user', 1);
 
         if ($this->ci->config->item('regional_search') == 'yes') {
             $this->sort_by = 'nation';
@@ -332,6 +332,21 @@ class Catalog_search_solr
         if ($years) {
             foreach ($years as $k => $y) {
                 $query->createFilterQuery('years' . $k)->setQuery($y);
+            }
+        }
+
+        // Custom facets: the facet terms are on the study documents (fq_<name>), so variables
+        // are matched through their study (var_survey_id -> survey_uid).
+        foreach ($this->user_facets as $fc) {
+            if (array_key_exists($fc['name'], $this->params)) {
+                $fq = $this->_build_facet_query('fq_' . $fc['name'], $this->params[$fc['name']]);
+                if (!$fq) {
+                    continue;
+                }
+                if ($fq !== Catalog_filter_guard::NO_MATCH_SOLR) {
+                    $fq = '{!join from=survey_uid to=var_survey_id}doctype:1 AND ' . $fq;
+                }
+                $query->createFilterQuery('fq_' . $fc['name'])->setQuery($fq);
             }
         }
 
@@ -621,7 +636,9 @@ class Catalog_search_solr
 
     protected function _build_facet_query($facet_name, $values)
     {
-        $supplied = array_filter((array)$values, 'strlen');
+        // a comma-separated string (the search API passes the parameter as given) or an array
+        $values = is_array($values) ? $values : explode(',', (string) $values);
+        $supplied = array_filter(array_map('trim', $values), 'strlen');
         $values = array_filter(array_map('intval', $supplied));
         if (empty($values)) {
             return empty($supplied) ? false : Catalog_filter_guard::NO_MATCH_SOLR;

@@ -53,9 +53,121 @@ class Facet_model extends CI_Model {
 		return array_keys($this->ordering_type_codes());
 	}
 
+	/**
+	 * Names of the system (core) facets, as rows of the facets table (facet_type core).
+	 *
+	 * @return string[]
+	 */
 	function get_core_facets_list()
 	{
-		return ['tag','topic','country','year','collection','data_class','dtype','type','region'];
+		return array_keys($this->select_all('core'));
+	}
+
+	/**
+	 * Names of the facets switched off (facets.enabled 0). A disabled facet is off on every
+	 * catalog tab, whatever the facets_<key> lists say.
+	 *
+	 * @return string[]
+	 */
+	function disabled_facet_names()
+	{
+		$out = array();
+		foreach ($this->select_all() as $name => $row) {
+			if ((int) $row['enabled'] !== 1) {
+				$out[] = $name;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The stored facets_<key> lists, one per ordering type. A type with no setting is null: the
+	 * catalog shows the facets_all list on that tab (it inherits). facets_all itself is null when
+	 * unset; the catalog then shows every enabled facet.
+	 *
+	 * @return array<string, string[]|null>
+	 */
+	function tab_settings()
+	{
+		$this->load->model('Configurations_model');
+		$out = array();
+		foreach ($this->ordering_types() as $key) {
+			$value = $this->Configurations_model->get_config_item('facets_' . $key);
+			if ($value === null || trim((string) $value) === '') {
+				$out[$key] = null;
+				continue;
+			}
+			$list = json_decode((string) $value, true);
+			$out[$key] = is_array($list) ? array_values(array_filter($list, 'is_string')) : array();
+		}
+		return $out;
+	}
+
+	/**
+	 * The facets each tab shows, after inheritance (a type with no setting uses facets_all; no
+	 * facets_all means every enabled facet) and with disabled facets removed.
+	 *
+	 * @param array|null $settings tab_settings(), when already read
+	 * @return array<string, string[]>
+	 */
+	function resolved_tab_lists($settings = null)
+	{
+		if ($settings === null) {
+			$settings = $this->tab_settings();
+		}
+		$all = isset($settings['all']) ? $settings['all'] : null;
+		$out = array();
+		foreach ($settings as $key => $list) {
+			if ($list === null) {
+				$list = $all;
+			}
+			$out[$key] = $this->visible_facet_names($list);
+		}
+		return $out;
+	}
+
+	/**
+	 * The facets a tab shows for a stored list: the list without disabled facets, or every
+	 * enabled facet when nothing is set ($list null).
+	 *
+	 * @param string[]|null $list
+	 * @return string[]
+	 */
+	function visible_facet_names($list)
+	{
+		if ($list === null) {
+			$out = array();
+			foreach ($this->select_all() as $name => $row) {
+				if ((int) $row['enabled'] === 1) {
+					$out[] = $name;
+				}
+			}
+			return $out;
+		}
+		$disabled = $this->disabled_facet_names();
+		return array_values(array_filter($list, function ($name) use ($disabled) {
+			return !in_array($name, $disabled, true);
+		}));
+	}
+
+	/**
+	 * Remove a facet from every facets_<key> list (after the facet is deleted).
+	 */
+	function remove_from_tab_settings($facet_name)
+	{
+		$this->load->model('Configurations_model');
+		foreach ($this->ordering_types() as $key) {
+			$value = $this->Configurations_model->get_config_item('facets_' . $key);
+			if ($value === null || trim((string) $value) === '') {
+				continue;
+			}
+			$list = json_decode((string) $value, true);
+			if (!is_array($list) || !in_array($facet_name, $list, true)) {
+				continue;
+			}
+			$list = array_values(array_diff($list, array($facet_name)));
+			$this->Configurations_model->upsert('facets_' . $key, json_encode($list));
+		}
 	}
 	
 	
@@ -294,7 +406,12 @@ class Facet_model extends CI_Model {
 	
 	function delete_facet($id)
 	{
-		$this->db->where('id', $id); 
+		$facet = $this->select_single($id);
+		if ($facet) {
+			$this->remove_from_tab_settings($facet['name']);
+		}
+
+		$this->db->where('id', $id);
 		$this->db->delete('facets');
 
 		$this->clear_facet_values($id);

@@ -31,8 +31,8 @@ class Catalog_facet_labels
     }
 
     /**
-     * The nada-ai `facets` request for the sidebar filters that are shown: all of them when $enabled is empty (the
-     * sidebar's own rule), user facets by name.
+     * The nada-ai `facets` request for the sidebar filters that are shown, user facets by name. $enabled is the
+     * tab's explicit list (Catalog_browse_service::set_enabled_filters()): empty means the tab shows no facets.
      *
      * @param string[] $enabled     enabled sidebar filters (facets_<tab>)
      * @param string[] $user_facets names of the user-defined facets
@@ -46,13 +46,13 @@ class Catalog_facet_labels
             if ($filter === 'collection' && !$central) {
                 continue;
             }
-            if (empty($enabled) || in_array($filter, $enabled, true)) {
+            if (in_array($filter, $enabled, true)) {
                 $keys[] = $key;
             }
         }
         $user = array();
         foreach ($user_facets as $name) {
-            if (empty($enabled) || in_array($name, $enabled, true)) {
+            if (in_array($name, $enabled, true)) {
                 $user[] = $name;
             }
         }
