@@ -109,6 +109,24 @@ export function useTablesApi() {
     return data;
   }
 
+  /** Server cache file counts for a table. */
+  async function fetchTableCacheInfo(dbId, tableId) {
+    const { data } = await axios.get(`${base()}/cache_info/${dbId}/${tableId}`);
+    if (data.status !== 'success') {
+      throw new Error(data.message || 'Failed to load cache info');
+    }
+    return data.cache;
+  }
+
+  /** Clear the server-side API cache and export files for a table. */
+  async function clearTableCache(dbId, tableId) {
+    const { data } = await axios.post(`${base()}/cache_clear/${dbId}/${tableId}`);
+    if (data.status !== 'success') {
+      throw new Error(data.message || 'Failed to clear the cache');
+    }
+    return data;
+  }
+
   async function createTable(dbId, tableId, payload) {
     const { data } = await axios.post(`${base()}/create_table/${dbId}/${tableId}`, payload);
     if (data.status !== 'success') {
@@ -430,6 +448,8 @@ export function useTablesApi() {
     base,
     fetchTables,
     deleteTable,
+    clearTableCache,
+    fetchTableCacheInfo,
     createTable,
     fetchTableInfo,
     storedCsvDownloadUrl,

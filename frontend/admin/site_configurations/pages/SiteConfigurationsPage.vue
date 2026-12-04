@@ -308,6 +308,15 @@ async function reloadAll() {
   if (s.nada_ai_multilingual === undefined || s.nada_ai_multilingual === '') {
     s.nada_ai_multilingual = 'no';
   }
+  if (s.tables_api_cache_enabled === undefined || s.tables_api_cache_enabled === '') {
+    s.tables_api_cache_enabled = 'yes';
+  }
+  if (s.tables_api_cache_min_limit === undefined || s.tables_api_cache_min_limit === '') {
+    s.tables_api_cache_min_limit = '1000';
+  }
+  if (s.tables_api_cache_max_entries === undefined || s.tables_api_cache_max_entries === '') {
+    s.tables_api_cache_max_entries = '2000';
+  }
   if (s.deposit_max_upload_size === undefined || s.deposit_max_upload_size === '') {
     s.deposit_max_upload_size = '2048';
   }
@@ -405,6 +414,8 @@ const SAVE_ERROR_KEYS = {
   'INVALID_VALUE:nada_ai_on_outage': 'error_invalid_nada_ai_on_outage',
   'INVALID_VALUE:nada_ai_multilingual': 'error_invalid_nada_ai_multilingual',
   'INVALID_URL:nada_ai_url': 'error_invalid_nada_ai_url',
+  'INVALID_VALUE:tables_api_cache_min_limit': 'error_invalid_tables_api_cache_min_limit',
+  'INVALID_VALUE:tables_api_cache_max_entries': 'error_invalid_tables_api_cache_max_entries',
   ORDER_REQUIRED: 'error_dataset_types_order_required',
   ORDER_INCOMPLETE: 'error_dataset_types_order_incomplete',
 };
@@ -1219,6 +1230,75 @@ onMounted(async () => {
                     {{ depositAllowedTypesLabel }}
                   </div>
                   <div class="site-config-field__hint mt-2">{{ tr('datadeposit_allowed_types_note') }}</div>
+                </v-col>
+              </v-row>
+            </div>
+          </v-card>
+
+          <!-- Data tables -->
+          <v-card v-show="activeSection === 'data_tables'" elevation="1" rounded="lg" class="bg-surface">
+            <div class="pa-4 site-config-card-inner">
+              <div class="site-config-card__header d-flex align-center justify-space-between flex-wrap gap-3">
+                <h2 class="site-config-card__title">
+                  {{ currentTitle }}
+                </h2>
+                <v-btn
+                  v-if="saveVisible"
+                  color="primary"
+                  :loading="saving"
+                  prepend-icon="mdi-content-save"
+                  @click="saveCurrentSection"
+                >
+                  {{ tr('update') }}<span v-if="sectionDirty" class="ml-1" :title="tr('unsaved_changes')">*</span>
+                </v-btn>
+              </div>
+              <p class="text-body-2 text-medium-emphasis mb-4">{{ tr('data_tables_settings_note') }}</p>
+              <v-row dense>
+                <v-col cols="12">
+                  <label class="site-config-field__label">{{ tr('tables_api_cache_enabled') }}</label>
+                  <div class="d-flex align-center ga-3 mt-1 flex-wrap">
+                    <v-switch
+                      v-model="settings.tables_api_cache_enabled"
+                      true-value="yes"
+                      false-value="no"
+                      color="primary"
+                      density="comfortable"
+                      hide-details
+                      inset
+                    />
+                    <span class="text-body-2 text-medium-emphasis">{{ settings.tables_api_cache_enabled === 'yes' ? tr('yes') : tr('no') }}</span>
+                  </div>
+                  <div class="site-config-field__hint">{{ tr('tables_api_cache_enabled_note') }}</div>
+                </v-col>
+                <v-col cols="12">
+                  <label class="site-config-field__label">{{ tr('tables_api_cache_min_limit') }}</label>
+                  <div class="site-config-field--fixed-width">
+                    <v-text-field
+                      v-model="settings.tables_api_cache_min_limit"
+                      variant="outlined"
+                      density="comfortable"
+                      type="number"
+                      min="1"
+                      max="10000"
+                      hide-details="auto"
+                    />
+                  </div>
+                  <div class="site-config-field__hint">{{ tr('tables_api_cache_min_limit_note') }}</div>
+                </v-col>
+                <v-col cols="12">
+                  <label class="site-config-field__label">{{ tr('tables_api_cache_max_entries') }}</label>
+                  <div class="site-config-field--fixed-width">
+                    <v-text-field
+                      v-model="settings.tables_api_cache_max_entries"
+                      variant="outlined"
+                      density="comfortable"
+                      type="number"
+                      min="100"
+                      max="100000"
+                      hide-details="auto"
+                    />
+                  </div>
+                  <div class="site-config-field__hint">{{ tr('tables_api_cache_max_entries_note') }}</div>
                 </v-col>
               </v-row>
             </div>

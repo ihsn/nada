@@ -687,6 +687,28 @@ class Configurations extends MY_REST_Controller
 				}
 			}
 
+			if ($key === 'tables_api_cache_enabled')
+			{
+				$v = strtolower(trim((string) $value));
+				if (! in_array($v, array('yes', 'no'), true))
+				{
+					throw new Exception('INVALID_VALUE:tables_api_cache_enabled');
+				}
+				$value = $v;
+			}
+
+			if (in_array($key, array('tables_api_cache_min_limit', 'tables_api_cache_max_entries'), TRUE))
+			{
+				// min_limit: the data API caps limit at 10000; max_entries: files kept per table
+				$range = $key === 'tables_api_cache_min_limit' ? array(1, 10000) : array(100, 100000);
+				$v = trim((string) $value);
+				if (! ctype_digit($v) || (int) $v < $range[0] || (int) $v > $range[1])
+				{
+					throw new Exception('INVALID_VALUE:'.$key);
+				}
+				$value = (string) (int) $v;
+			}
+
 			if ($key === 'deposit_max_upload_size')
 			{
 				$mb = (int) $value;

@@ -585,6 +585,7 @@ class Tables extends MY_REST_Controller
 		try{
 			$db_id = $this->Data_table_mongo_model->validate_and_normalize_id($db_id, 'db_id');
 			$table_id = $this->Data_table_mongo_model->validate_and_normalize_id($table_id, 'table_id');
+			$this->require_table($db_id, $table_id);
 
 			$deleted = $this->Data_table_mongo_model->clear_table_api_cache($db_id, $table_id);
 
@@ -595,6 +596,30 @@ class Tables extends MY_REST_Controller
 		}
 		catch (Throwable $e) {
 			$this->api_error_response($e, 'tables/cache_clear');
+		}
+	}
+
+	/**
+	 * Server cache file counts for a table (admin Cache tab).
+	 *
+	 * GET /api/tables/cache_info/{db_id}/{table_id}
+	 */
+	function cache_info_get($db_id=null, $table_id=null)
+	{
+		$this->require_access('table', 'edit');
+
+		try{
+			$db_id = $this->Data_table_mongo_model->validate_and_normalize_id($db_id, 'db_id');
+			$table_id = $this->Data_table_mongo_model->validate_and_normalize_id($table_id, 'table_id');
+			$this->require_table($db_id, $table_id);
+
+			$this->set_response(array(
+				'status'=>'success',
+				'cache'=>$this->Data_table_mongo_model->get_table_api_cache_info($db_id, $table_id)
+			), REST_Controller::HTTP_OK);
+		}
+		catch (Throwable $e) {
+			$this->api_error_response($e, 'tables/cache_info');
 		}
 	}
 

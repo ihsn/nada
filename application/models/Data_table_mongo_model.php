@@ -1248,6 +1248,9 @@ class Data_table_mongo_model extends CI_Model {
 
         $table_id=strtolower($table_id);
 
+        // cache generation is read before any query (see Table_api_cache)
+        $this->table_api_cache()->begin($db_id, $table_id);
+
         //get table type info
         $this->table_type_obj= $this->get_table_type($db_id,$table_id);
 
@@ -1264,7 +1267,7 @@ class Data_table_mongo_model extends CI_Model {
         $requested_fields = $this->resolve_requested_fields($options['fields'], $db_id, $table_id, $field_metadata_map);
 
         // large requests (e.g. widgets with limit=10000) are served from the server cache
-        $cache_params = $this->table_api_cache_params($options, $limit, $offset);
+        $cache_params = $this->table_api_cache_params($feature_filters, $requested_fields['fields'], $limit, $offset);
         $use_cache = !isset($options['debug'])
             && !$this->is_table_import_in_progress()
             && $limit >= $this->table_api_cache()->min_limit();
@@ -1272,7 +1275,7 @@ class Data_table_mongo_model extends CI_Model {
         if ($use_cache) {
             $cached = $this->table_api_cache()->get($db_id, $table_id, 'data', $cache_params);
             if (is_array($cached)) {
-                return $cached;
+                return $this->with_ignored_fields($cached, $requested_fields['ignored']);
             }
         }
 
@@ -1314,15 +1317,12 @@ class Data_table_mongo_model extends CI_Model {
 
         $output['rows_count']=count($output['data']);
 
-        if (!empty($requested_fields['ignored'])) {
-            $output['ignored_fields'] = $requested_fields['ignored'];
-        }
-
+        // ignored_fields echoes the request, so it is not part of the cached entry
         if ($use_cache) {
             $this->table_api_cache()->save($db_id, $table_id, 'data', $cache_params, $output);
         }
 
-        return $output;
+        return $this->with_ignored_fields($output, $requested_fields['ignored']);
    }
 
 
@@ -1351,12 +1351,9 @@ class Data_table_mongo_model extends CI_Model {
        }
 
        // bulk export files (export_data) for this table
-       $prefix = 'datafiles/tmp/' . strtolower($db_id) . '_' . strtolower($table_id) . '_';
-       foreach (array('json', 'csv') as $ext) {
-           foreach (glob($prefix . '*.' . $ext) ?: array() as $file) {
-               if (@unlink($file)) {
-                   $deleted++;
-               }
+       foreach ($this->table_export_files($db_id, $table_id) as $file) {
+           if (@unlink($file)) {
+               $deleted++;
            }
        }
 
@@ -1364,14 +1361,67 @@ class Data_table_mongo_model extends CI_Model {
    }
 
    /**
-    * Request params that identify a cached response (output format is not part of the key).
+    * Server cache and export file counts for a table (admin Cache tab).
     */
-   private function table_api_cache_params($options, $limit, $offset)
+   public function get_table_api_cache_info($db_id, $table_id)
    {
-       unset($options['format'], $options['disposition'], $options['debug']);
-       $options['limit'] = (int) $limit;
-       $options['offset'] = (int) $offset;
-       return $options;
+       $info = $this->table_api_cache()->stats($db_id, $table_id);
+
+       $info['exports'] = array('files' => count($this->table_export_files($db_id, $table_id)));
+
+       return $info;
+   }
+
+   /**
+    * Export files of one table: {db_id}_{table_id}_{md5}.{json|csv}. The exact
+    * pattern keeps table "t" from matching the files of a table named "t_x".
+    */
+   private function table_export_files($db_id, $table_id)
+   {
+       try {
+           $dir = $this->table_export_dir();
+       } catch (Exception $e) {
+           log_message('error', 'table_export_files: ' . $e->getMessage());
+           return array();
+       }
+
+       $prefix = strtolower($db_id) . '_' . strtolower($table_id) . '_';
+       $pattern = '/^' . preg_quote($prefix, '/') . '[0-9a-f]{32}\\.(json|csv)$/';
+
+       $files = array();
+       foreach (glob($dir . $prefix . '*') ?: array() as $file) {
+           if (preg_match($pattern, basename($file))) {
+               $files[] = $file;
+           }
+       }
+       return $files;
+   }
+
+   /**
+    * Cache key for a response: the resolved query only (MongoDB filter, known
+    * fields, limit, offset). Unknown request parameters and unknown field names
+    * do not change the result, so they do not create new entries.
+    */
+   private function table_api_cache_params($filters, $fields, $limit, $offset)
+   {
+       return array(
+           'filters' => $filters,
+           'fields' => array_values($fields),
+           'limit' => (int) $limit,
+           'offset' => (int) $offset
+       );
+   }
+
+   /**
+    * Add the request's unknown field names to a (cached or fresh) response.
+    */
+   private function with_ignored_fields($output, $ignored)
+   {
+       unset($output['ignored_fields']);
+       if (!empty($ignored)) {
+           $output['ignored_fields'] = $ignored;
+       }
+       return $output;
    }
 
    /**
@@ -1423,28 +1473,14 @@ class Data_table_mongo_model extends CI_Model {
     function export_data($db_id, $table_id, $output_format = 'json', $options = array())
     {
         $table_id = strtolower($table_id);
-    
-        // hash the options: base64 can contain '/' and long option sets exceed filename limits
-        $output_file_name = strtolower($db_id) . '_' . $table_id . '_' . md5(json_encode($options)) . '.' . $output_format;
-        $output_file_name = 'datafiles/tmp/' . $output_file_name;
-        $download_file_name = $db_id . '_' . $table_id . '_' . date('Y-m-d') . '.' . $output_format;
-    
-        if (file_exists($output_file_name)) {
-            // check if the file is older than 5 hours
-            if (filemtime($output_file_name) < (time() - 5 * 3600)) {
-                unlink($output_file_name);
-            } else {
-                $this->download_file($output_file_name, $output_format, $download_file_name);
-                return;
-            }
-        }
-    
+
+        // cache generation is read before any query (see Table_api_cache)
+        $this->table_api_cache()->begin($db_id, $table_id);
+
         $this->table_type_obj = $this->get_table_type($db_id, $table_id);    
         $field_metadata_map = $this->get_field_metadata_map($db_id, $table_id);
         $feature_filters = $this->get_filters($db_id, $table_id, $options, $field_metadata_map);
 
-        $collection = $this->mongo_client->{$this->get_db_name()}->{$this->get_table_name($db_id, $table_id)};
-    
         if (!isset($options['fields'])) {
             $options['fields'] = "";
         }
@@ -1452,6 +1488,28 @@ class Data_table_mongo_model extends CI_Model {
         // Which fields to display (unknown names ignored)
         $requested_fields = $this->resolve_requested_fields($options['fields'], $db_id, $table_id, $field_metadata_map);
         $output_fields = $this->get_projection_fields(implode(',', $requested_fields['fields']));
+
+        // file name from the resolved query, so unknown parameters do not create new files
+        $export_key = $this->table_api_cache()->key_hash($db_id, $table_id, array(
+            'filters' => $feature_filters,
+            'fields' => $requested_fields['fields'],
+            'format' => $output_format
+        ));
+        $output_file_name = $this->table_export_dir() . strtolower($db_id) . '_' . $table_id . '_' . $export_key . '.' . $output_format;
+        $download_file_name = $db_id . '_' . $table_id . '_' . date('Y-m-d') . '.' . $output_format;
+
+        // reuse a finished export for 5 hours; partial data during an import is never kept
+        $keep_file = !$this->is_table_import_in_progress();
+        if ($keep_file && file_exists($output_file_name)) {
+            if (filemtime($output_file_name) < (time() - 5 * 3600)) {
+                @unlink($output_file_name);
+            } else {
+                $this->download_file($output_file_name, $output_format, $download_file_name);
+                return;
+            }
+        }
+
+        $collection = $this->mongo_client->{$this->get_db_name()}->{$this->get_table_name($db_id, $table_id)};
     
         $cursor = $collection->find(
             $feature_filters,
@@ -1460,7 +1518,16 @@ class Data_table_mongo_model extends CI_Model {
             ]
         );
 
-        $file_handle = fopen($output_file_name, 'w');
+        // write to a temp file and rename when complete: concurrent requests never see a partial export
+        $export_dir = dirname($output_file_name);
+        if (!is_dir($export_dir) && !@mkdir($export_dir, 0775, true) && !is_dir($export_dir)) {
+            throw new Exception("Cannot create export folder");
+        }
+        $tmp_file_name = $output_file_name . '.' . str_replace('.', '', uniqid('', true)) . '.tmp';
+        $file_handle = fopen($tmp_file_name, 'w');
+        if ($file_handle === false) {
+            throw new Exception("Cannot write export file");
+        }
 
         if ($output_format === 'json') {
             // Start JSON array for output
@@ -1519,8 +1586,31 @@ class Data_table_mongo_model extends CI_Model {
                 }
             }
         }    
-        fclose($file_handle);        
-        $this->download_file($output_file_name, $output_format);
+        fclose($file_handle);
+
+        if (!$keep_file) {
+            // download_file() exits, so remove the temp file at shutdown
+            register_shutdown_function(function () use ($tmp_file_name) {
+                @unlink($tmp_file_name);
+            });
+            $this->download_file($tmp_file_name, $output_format, $download_file_name);
+            return;
+        }
+
+        if (!@rename($tmp_file_name, $output_file_name)) {
+            @unlink($tmp_file_name);
+            throw new Exception("Cannot write export file");
+        }
+        $this->download_file($output_file_name, $output_format, $download_file_name);
+    }
+
+    /**
+     * Folder for bulk export files: {catalog_root}/tmp/
+     */
+    private function table_export_dir()
+    {
+        $this->load->helper('file');
+        return rtrim(unix_path(get_catalog_root()), '/') . '/tmp/';
     }
     
 
@@ -2884,6 +2974,9 @@ function format_execution_time($seconds)
             throw new Exception("fields parameter is required");
         }
 
+        // cache generation is read before any query (see Table_api_cache)
+        $this->table_api_cache()->begin($db_id, $table_id);
+
         //get table type info
         $this->table_type_obj= $this->get_table_type($db_id,$table_id);
 
@@ -2917,13 +3010,13 @@ function format_execution_time($seconds)
         }
 
         // aggregates group the whole table: always served from the server cache when available
-        $cache_params = $this->table_api_cache_params($options, $limit, $offset);
+        $cache_params = $this->table_api_cache_params($filters, $group_fields, $limit, $offset);
         $use_cache = !isset($options['debug']) && !$this->is_table_import_in_progress();
 
         if ($use_cache) {
             $cached = $this->table_api_cache()->get($db_id, $table_id, 'aggregate', $cache_params);
             if (is_array($cached)) {
-                return $cached;
+                return $this->with_ignored_fields($cached, $requested_fields['ignored']);
             }
         }
 
@@ -2953,10 +3046,6 @@ function format_execution_time($seconds)
 
         $output['rows']=$k;
 
-        if (!empty($requested_fields['ignored'])) {
-            $output['ignored_fields'] = $requested_fields['ignored'];
-        }
-
         // total number of groups, so clients can page through grouped results
         if ($offset === 0 && $k < $limit) {
             // the first page already holds every group: no extra query
@@ -2971,7 +3060,7 @@ function format_execution_time($seconds)
             $this->table_api_cache()->save($db_id, $table_id, 'aggregate', $cache_params, $output);
         }
 
-        return $output;
+        return $this->with_ignored_fields($output, $requested_fields['ignored']);
    }
 
 

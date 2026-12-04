@@ -55,6 +55,11 @@ export const SECTION_DEFS = [
     keys: ['deposit_max_upload_size'],
   },
   {
+    id: 'data_tables',
+    titleKey: 'data_tables_settings',
+    keys: ['tables_api_cache_enabled', 'tables_api_cache_min_limit', 'tables_api_cache_max_entries'],
+  },
+  {
     id: 'search',
     titleKey: 'search_settings',
     keys: [

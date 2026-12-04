@@ -36,6 +36,7 @@
           <v-tab value="dictionary">Data dictionary</v-tab>
           <v-tab value="indexes">Indexes</v-tab>
           <v-tab value="studies">Study links</v-tab>
+          <v-tab value="cache">Cache</v-tab>
         </v-tabs>
         <v-divider />
         <v-window v-model="activeTab">
@@ -67,6 +68,9 @@
           <v-window-item value="studies">
             <TableStudyLinksTab ref="studiesRef" :db-id="dbId" :table-id="tableId" />
           </v-window-item>
+          <v-window-item value="cache">
+            <TableCacheTab ref="cacheRef" :db-id="dbId" :table-id="tableId" />
+          </v-window-item>
         </v-window>
       </v-card>
     </template>
@@ -85,6 +89,7 @@ import TableDataExplorer from '../components/TableDataExplorer.vue';
 import TableDictionaryTab from '../components/edit/TableDictionaryTab.vue';
 import TableIndexesTab from '../components/edit/TableIndexesTab.vue';
 import TableStudyLinksTab from '../components/edit/TableStudyLinksTab.vue';
+import TableCacheTab from '../components/edit/TableCacheTab.vue';
 
 const props = defineProps({
   db_id: { type: String, required: true },
@@ -120,6 +125,7 @@ const dataExplorerRef = ref(null);
 const dictionaryRef = ref(null);
 const indexesRef = ref(null);
 const studiesRef = ref(null);
+const cacheRef = ref(null);
 
 function onInfoSaved(msg) {
   setMessage(msg, 'success');
@@ -173,6 +179,7 @@ watch(activeTab, (tab) => {
   }
   if (tab === 'indexes') indexesRef.value?.loadIndexes?.();
   if (tab === 'studies') studiesRef.value?.loadStudies?.();
+  if (tab === 'cache') cacheRef.value?.loadCacheInfo?.();
 });
 
 onMounted(() => loadTableMeta());
