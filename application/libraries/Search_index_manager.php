@@ -395,6 +395,85 @@ class Search_index_manager
 		return $counts;
 	}
 
+	/**
+	 * Queue a full reindex for the worker (Solr): every study (with its variables) and citation as a full refresh, at
+	 * PRIORITY_SYNC so edits made meanwhile are processed first, and the documents of deleted ones as deletes. Rows
+	 * already queued stay queued; their partial or variables-only changes become full ones, since that covers both.
+	 * Cancel with cancel_reindex().
+	 *
+	 * @param string $object_type survey | citation | all
+	 * @return array{survey?: array, citation?: array} per object type: {delete, upsert_full, upgraded}
+	 */
+	public function queue_reindex($object_type = 'all')
+	{
+		$this->require_index_engine_rows();
+		$types = ($object_type === 'all')
+			? array(self::OBJECT_SURVEY, self::OBJECT_CITATION)
+			: array($this->normalize_object_type($object_type));
+		if (in_array(null, $types, true)) {
+			throw new Search_index_exception('OBJECT_TYPE_REQUIRED', 400);
+		}
+
+		$now    = time();
+		$counts = array();
+		$this->ci->db->trans_start();
+		foreach ($types as $type) {
+			$catalog = ($type === self::OBJECT_SURVEY) ? 'surveys' : 'citations';
+			$key     = ($type === self::OBJECT_SURVEY) ? 'idno' : 'uuid';
+			// the deletes, as sync() queues them
+			$c = $this->queue_sync_rows($type, $now, false, null, true);
+
+			$this->ci->db->query(
+				"INSERT INTO search_index_queue (object_type, object_id, object_key, change_class, status, attempts, changed, priority)
+				SELECT ?, c.id, COALESCE(c.{$key}, ''), ?, ?, 0, ?, ?
+				FROM {$catalog} c
+				WHERE NOT EXISTS (SELECT 1 FROM search_index_queue q WHERE q.object_type = ? AND q.object_id = c.id)",
+				array($type, self::CLASS_FULL, self::STATUS_PENDING, $now, self::PRIORITY_SYNC, $type)
+			);
+			$c['upsert_full'] = (int) $this->ci->db->affected_rows();
+
+			// a waiting partial or variables-only change: the full refresh does both
+			$this->ci->db->query(
+				"UPDATE search_index_queue SET change_class = ?, changed = ?
+				WHERE object_type = ? AND status = ? AND change_class IN ?",
+				array(self::CLASS_FULL, $now, $type, self::STATUS_PENDING, array(self::CLASS_PARTIAL, self::CLASS_VARIABLES))
+			);
+			$c['upgraded'] = (int) $this->ci->db->affected_rows();
+			$counts[$type] = $c;
+		}
+		$this->ci->db->query(
+			"UPDATE search_index_state SET status = ?, changed = ?, last_error = NULL
+			WHERE EXISTS (SELECT 1 FROM search_index_queue q
+				WHERE q.object_type = search_index_state.object_type
+				AND q.object_id = search_index_state.object_id
+				AND q.status = ? AND q.changed = ?)",
+			array(self::STATUS_PENDING, $now, self::STATUS_PENDING, $now)
+		);
+		$this->ci->db->trans_complete();
+
+		log_message('info', 'Search_index reindex queued: ' . json_encode($counts));
+		return $counts;
+	}
+
+	/**
+	 * Cancel a reindex (or a sync) still waiting: the PRIORITY_SYNC rows not yet processed are removed. Edits
+	 * (PRIORITY_LIVE) and failed rows stay. The objects keep their pending state, so they show as not indexed until
+	 * the next reindex or "queue changes".
+	 *
+	 * @return int rows removed
+	 */
+	public function cancel_reindex()
+	{
+		if (!$this->tables_ready()) {
+			return 0;
+		}
+		$this->ci->db->where('status', self::STATUS_PENDING)->where('priority', self::PRIORITY_SYNC);
+		$this->ci->db->delete('search_index_queue');
+		$n = (int) $this->ci->db->affected_rows();
+		$this->note_sync_progress();
+		return $n;
+	}
+
 	/** @return array{delete: int, upsert_full: int, upsert_partial: int} */
 	private function queue_sync_rows($type, $now, $refresh_indexed, $data_type, $remove_only)
 	{
@@ -1190,7 +1269,7 @@ class Search_index_manager
 	}
 
 	/**
-	 * Record what a full Solr reindex did (Admin > Solr batches, the background run solr_index, cli/solr index_*):
+	 * Record what a full Solr reindex did (the Admin > Solr browser batches, cli/solr index_*):
 	 * they index straight from the catalog by id, not through the queue, so they report here.
 	 *
 	 * For the catalog rows of $object_type with $after < id <= $through (null: no bound):
@@ -1317,10 +1396,23 @@ class Search_index_manager
 			return 0;
 		}
 
-		$done = 0;
+		// a reindex (PRIORITY_SYNC full refreshes, never tried yet) is indexed in batches: the study documents in one
+		// request, as the bulk import does; everything else (edits, deletes, retries) row by row
+		$batch = array(self::OBJECT_SURVEY => array(), self::OBJECT_CITATION => array());
+		$single = array();
 		foreach ($rows as $row) {
+			if ((int) $row['priority'] === self::PRIORITY_SYNC && $row['status'] === self::STATUS_PENDING
+				&& (int) $row['attempts'] === 0 && $row['change_class'] === self::CLASS_FULL) {
+				$batch[$row['object_type']][] = $row;
+			} else {
+				$single[] = $row;
+			}
+		}
+
+		$done = 0;
+		foreach ($single as $row) {
 			if ($ctx && $ctx->should_stop()) {
-				break;
+				return $done;
 			}
 			if ($ctx) {
 				$ctx->heartbeat('search_index ' . $row['object_type'] . ' ' . $row['object_id'] . ' ' . $row['change_class']);
@@ -1328,7 +1420,79 @@ class Search_index_manager
 			$this->process_row('solr', $row);
 			$done++;
 		}
+		if ($batch[self::OBJECT_SURVEY] && !($ctx && $ctx->should_stop())) {
+			$done += $this->process_survey_batch($batch[self::OBJECT_SURVEY], $ctx);
+		}
+		if ($batch[self::OBJECT_CITATION] && !($ctx && $ctx->should_stop())) {
+			$done += $this->process_citation_batch($batch[self::OBJECT_CITATION], $ctx);
+		}
 		return $done;
+	}
+
+	/**
+	 * Full refreshes of studies, in one go: the study documents in one Solr request (Solr_manager::import_surveys_batch()
+	 * by ids), then each study's variables. A study the batch did not return (deleted meanwhile), or whose variables
+	 * fail, is processed or recorded on its own; if the batch request fails, every row is processed on its own.
+	 */
+	private function process_survey_batch(array $rows, $ctx)
+	{
+		$solr = $this->ci->solr_manager;
+		$ids = array_map(function ($row) { return (int) $row['object_id']; }, $rows);
+		if ($ctx) {
+			$ctx->heartbeat('search_index survey batch of ' . count($ids));
+		}
+		try {
+			$solr->import_surveys_batch(0, count($ids), false, $ids);
+			$indexed = array_map('intval', array_column(
+				$this->ci->db->select('id')->where_in('id', $ids)->get('surveys')->result_array(), 'id'));
+		} catch (Exception $e) {
+			log_message('error', 'Search_index: a batch of ' . count($ids) . ' studies failed, indexing them one by one: ' . $e->getMessage());
+			$indexed = array();
+		}
+
+		$done = 0;
+		foreach ($rows as $row) {
+			if ($ctx && $ctx->should_stop()) {
+				break;
+			}
+			if ($ctx) {
+				$ctx->heartbeat('search_index survey ' . $row['object_id'] . ' variables');
+			}
+			if (!in_array((int) $row['object_id'], $indexed, true)) {
+				$this->process_row('solr', $row);
+			} else {
+				try {
+					$solr->replace_survey_variables((int) $row['object_id']);
+					$this->ack_unchanged($row, self::STATUS_INDEXED);
+				} catch (Exception $e) {
+					log_message('error', 'Search_index: ' . $e->getMessage());
+					$this->ack_unchanged($row, self::STATUS_FAILED, $e->getMessage());
+				}
+			}
+			$done++;
+		}
+		return $done;
+	}
+
+	/** Full refreshes of citations, in one Solr request (Solr_manager::import_citations()); row by row if it fails. */
+	private function process_citation_batch(array $rows, $ctx)
+	{
+		if ($ctx) {
+			$ctx->heartbeat('search_index citation batch of ' . count($rows));
+		}
+		try {
+			$this->ci->solr_manager->import_citations(array_map(function ($row) { return (int) $row['object_id']; }, $rows));
+		} catch (Exception $e) {
+			log_message('error', 'Search_index: a batch of ' . count($rows) . ' citations failed, indexing them one by one: ' . $e->getMessage());
+			foreach ($rows as $row) {
+				$this->process_row('solr', $row);
+			}
+			return count($rows);
+		}
+		foreach ($rows as $row) {
+			$this->ack_unchanged($row, self::STATUS_INDEXED);
+		}
+		return count($rows);
 	}
 
 	/** Apply one queue row to the engine and record the result, unless the row changed meanwhile. */
@@ -1336,16 +1500,19 @@ class Search_index_manager
 	{
 		try {
 			$this->apply_to_engine($engine, $row);
-			$fresh = $this->get_queue_by_id((int) $row['id']);
-			if ($fresh && (int) $fresh['changed'] === (int) $row['changed']) {
-				$this->ack_apply($fresh, self::STATUS_INDEXED);
-			}
+			$this->ack_unchanged($row, self::STATUS_INDEXED);
 		} catch (Exception $e) {
 			log_message('error', 'Search_index: ' . $e->getMessage());
-			$fresh = $this->get_queue_by_id((int) $row['id']);
-			if ($fresh && (int) $fresh['changed'] === (int) $row['changed']) {
-				$this->ack_apply($fresh, self::STATUS_FAILED, $e->getMessage());
-			}
+			$this->ack_unchanged($row, self::STATUS_FAILED, $e->getMessage());
+		}
+	}
+
+	/** Record a row's result, unless it changed while it was processed (then it is processed again). */
+	private function ack_unchanged(array $row, $result, $error = null)
+	{
+		$fresh = $this->get_queue_by_id((int) $row['id']);
+		if ($fresh && (int) $fresh['changed'] === (int) $row['changed']) {
+			$this->ack_apply($fresh, $result, $error);
 		}
 	}
 

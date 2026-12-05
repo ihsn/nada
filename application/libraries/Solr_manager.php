@@ -419,9 +419,10 @@ class Solr_manager {
      * @param int $start_row Starting row number
      * @param int $limit Number of records per batch
      * @param bool $loop Whether to continue with next batch
+     * @param int[]|null $ids only these studies (then $start_row and $loop are ignored)
      * @return array|false Import results or false on failure
      */
-    public function import_surveys_batch($start_row=NULL, $limit=10, $loop=TRUE)
+    public function import_surveys_batch($start_row=NULL, $limit=10, $loop=TRUE, $ids=NULL)
     {
         if (!is_numeric($start_row)){
             throw new Exception("Start row must be a numeric value");
@@ -468,7 +469,16 @@ class Solr_manager {
         $this->ci->db->limit($limit);
         $this->ci->db->order_by('surveys.id ASC');
 
-        if ($start_row){
+        if ($ids !== NULL){
+            // these studies only (the search index queue's batches); no next batch
+            $ids = array_values(array_unique(array_map('intval', (array) $ids)));
+            if (!$ids){
+                return false;
+            }
+            $this->ci->db->where_in('surveys.id', $ids);
+            $loop = false;
+        }
+        elseif ($start_row){
             $this->ci->db->where("surveys.id >",$start_row,false);
         }
 

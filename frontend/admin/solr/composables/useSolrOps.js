@@ -29,9 +29,8 @@ const indexing = reactive({
   schema: false,
 });
 
-/** Indexing in the background (the NADA worker): GET background, refreshed by App.vue while the page is open. */
+/** The search index queue and the NADA worker: GET background, refreshed by App.vue while the page is open. */
 const background = reactive({ loading: false, loaded: false, error: '', data: null, busy: '' });
-const ACTIVE_RUN = ['pending', 'running', 'waiting'];
 
 const toast = reactive({ open: false, message: '', color: 'success' });
 const busyAction = ref('');
@@ -53,9 +52,8 @@ export function useSolrOps() {
       indexing.schema
   );
 
-  const backgroundActive = computed(() => ACTIVE_RUN.includes(background.data?.run?.status));
-  // browser indexing and Clear index wait only while a worker is running the active run (the server's answer)
-  const backgroundBlocking = computed(() => backgroundActive.value && !!background.data?.blocking);
+  // a reindex (or sync) is waiting in the queue
+  const backgroundActive = computed(() => Number(background.data?.queue?.sync_pending || 0) > 0);
 
   function showToast(message, color = 'success') {
     toast.message = message;
@@ -154,20 +152,21 @@ export function useSolrOps() {
       background.loading = false;
       background.loaded = true;
     }
-    if (wasActive && !backgroundActive.value) {
-      const status = background.data?.run?.status;
-      if (status === 'finished') showToast('Background indexing finished');
-      else if (status === 'cancelled') showToast('Background indexing cancelled', 'warning');
-      else if (status === 'failed') showToast('Background indexing failed', 'error');
+    if (wasActive && !backgroundActive.value && !background.error) {
+      showToast('The queued reindex is done');
       refreshCounts();
     }
   }
 
-  async function startBackground(what, sid) {
-    background.busy = 'start';
+  async function queueReindex(what) {
+    background.busy = 'reindex';
     try {
-      await api().backgroundStart(what, sid);
-      showToast('Queued for the worker');
+      const data = await api().queueReindex(what);
+      const queued = Object.values(data.result || {}).reduce(
+        (sum, c) => sum + Number(c.upsert_full || 0) + Number(c.upgraded || 0) + Number(c.delete || 0),
+        0
+      );
+      showToast(`${queued.toLocaleString()} queued for the worker`);
     } catch (e) {
       showToast(e.message, 'error');
     } finally {
@@ -176,11 +175,11 @@ export function useSolrOps() {
     }
   }
 
-  async function cancelBackground() {
+  async function cancelReindex() {
     background.busy = 'cancel';
     try {
-      await api().backgroundCancel();
-      showToast('Cancel requested: the current slice finishes first', 'warning');
+      const data = await api().queueCancelReindex();
+      showToast(`${Number(data.result?.removed || 0).toLocaleString()} queued rows removed`, 'warning');
     } catch (e) {
       showToast(e.message, 'error');
     } finally {
@@ -253,10 +252,9 @@ export function useSolrOps() {
     indexing,
     background,
     backgroundActive,
-    backgroundBlocking,
     refreshBackground,
-    startBackground,
-    cancelBackground,
+    queueReindex,
+    cancelReindex,
     retryFailedQueue,
     syncTracking,
     toast,

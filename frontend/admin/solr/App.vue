@@ -45,7 +45,7 @@
                 color="error"
                 variant="tonal"
                 prepend-icon="mdi-delete-outline"
-                :disabled="!!busyAction || isAnyIndexing || backgroundBlocking"
+                :disabled="!!busyAction || isAnyIndexing"
                 block
                 @click="clearDialog = true"
               >
@@ -140,7 +140,6 @@ const {
   busyAction,
   isAnyIndexing,
   backgroundActive,
-  backgroundBlocking,
   refreshBackground,
   stopAll,
   refreshPing,
@@ -166,7 +165,7 @@ async function onClear() {
   await clearIndex();
 }
 
-// the background run: every 4 s while one is active, every 20 s otherwise (skipped while the tab is hidden)
+// the queue and the worker: every 4 s while a reindex is queued, every 20 s otherwise (skipped while the tab is hidden)
 let timer = null;
 let lastPoll = 0;
 function poll() {

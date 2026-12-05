@@ -52,9 +52,6 @@ class Solr extends MY_REST_Controller
 	 * */
 	public function import_surveys_batch_post($start_row=NULL, $limit=10)
 	{
-        if ($this->_refuse_while_background()) {
-            return;
-        }
         $debug = $this->get('debug') === 'true' || $this->get('debug') === true;
         
         if ($debug) {
@@ -143,9 +140,6 @@ class Solr extends MY_REST_Controller
 	 * */
 	public function import_variables_batch_post($start_row=0, $limit=100)
 	{
-        if ($this->_refuse_while_background()) {
-            return;
-        }
         $debug = $this->get('debug') === 'true' || $this->get('debug') === true;
         $max_time_seconds = (int)$this->get('max_time_seconds');
         if ($max_time_seconds <= 0) {
@@ -296,9 +290,6 @@ class Solr extends MY_REST_Controller
      */
     public function import_variables_by_survey_batch_post($survey_id, $start_row=0, $limit=200)
     {
-        if ($this->_refuse_while_background()) {
-            return;
-        }
         try{            
             $auto_process_all = ($start_row == 0 && $limit == 200);
             $loop = $auto_process_all ? true : false;
@@ -338,9 +329,6 @@ class Solr extends MY_REST_Controller
 	 * */
 	public function import_citations_batch_post($start_row=0, $limit=5000)
 	{
-        if ($this->_refuse_while_background()) {
-            return;
-        }
         try{
 			$since=time();
 			$output=$this->solr_manager->import_citations_batch($start_row, $limit, $loop=false);
@@ -444,9 +432,6 @@ class Solr extends MY_REST_Controller
 
     public function clear_index_post()
     {
-        if ($this->_refuse_while_background()) {
-            return;
-        }
         try{
             $output=$this->solr_manager->clear_index();
             $output=array(
@@ -1266,21 +1251,13 @@ class Solr extends MY_REST_Controller
     // -------------------------------------------------------------------------
 
     /**
-     * GET background: the worker (running, heartbeat), the newest background run (Solr_index_job::latest()), and the
-     * search index queue for Solr (processing mode, pending, failed).
+     * GET background: the worker (running, heartbeat), the search index queue (pending edits and reindex rows, failed),
+     * and the index tracking against the catalog (recorded indexed, missing, stale).
      */
     public function background_get()
     {
         try {
             $this->load->library('search_index_manager');
-            $tables = $this->db->table_exists('worker_jobs');
-            $run = null;
-            $blocking = false;
-            if ($tables) {
-                $this->load->library('solr_index_job');
-                $run = $this->solr_index_job->latest();
-                $blocking = $this->solr_index_job->blocking();
-            }
             $status = $this->search_index_manager->status();
             $tracking = null;
             if ($status['index_engine'] === 'solr' && $status['tracking_enabled']) {
@@ -1304,20 +1281,23 @@ class Solr extends MY_REST_Controller
                     $tracking = null;
                 }
             }
+            $pending = (int) $status['queue']['pending'];
+            $sync = (int) $status['queue']['sync_pending'];
             $this->set_response(array(
                 'status' => 'success',
                 'result' => array(
-                    'worker_tables' => $tables,
+                    'worker_tables' => $this->db->table_exists('worker_state'),
                     'worker'        => $status['worker'],
-                    'run'           => $run,
-                    // browser indexing and Clear index wait: a run is active and a worker is running
-                    'blocking'      => $blocking,
                     'index_engine'  => $status['index_engine'],
                     'processing'    => $status['processing'],
                     'queue'         => array(
-                        'pending'           => (int) $status['queue']['pending'],
+                        'pending'           => $pending,
+                        // edits (processed first) and reindex / sync rows
+                        'live_pending'      => max(0, $pending - $sync),
+                        'sync_pending'      => $sync,
                         'failed'            => (int) $status['queue']['failed'],
                         'oldest_pending_at' => $status['queue']['oldest_pending_at'],
+                        'last_result_at'    => $status['queue']['last_result_at'],
                     ),
                     'tracking'      => $tracking,
                     'now'           => time(),
@@ -1330,41 +1310,35 @@ class Solr extends MY_REST_Controller
     }
 
     /**
-     * POST background_start {"what": "all|studies|variables|citations|survey", "sid": 12}: queue a reindex for the
-     * worker. 409 when a run is already queued or running.
+     * POST queue_reindex {"what": "all|studies|citations"}: queue a full reindex for the worker
+     * (Search_index_manager::queue_reindex()): every study with its variables, and/or every citation.
      */
-    public function background_start_post()
+    public function queue_reindex_post()
     {
-        try {
-            if (!$this->db->table_exists('worker_jobs')) {
-                throw new InvalidArgumentException('The worker tables are missing: run the migrations (php index.php cli/migrate latest).');
-            }
-            $body = $this->_json_body();
-            $what = (string) ($body['what'] ?? $this->input->post('what') ?? '');
-            $sid = $body['sid'] ?? $this->input->post('sid');
-            $this->load->library('solr_index_job');
-            $id = $this->solr_index_job->queue($what, $sid);
-            $this->set_response(array('status' => 'success', 'result' => array('job_id' => $id, 'run' => $this->solr_index_job->latest())), REST_Controller::HTTP_OK);
+        if ($this->_refuse_without_worker()) {
+            return;
         }
-        catch (RuntimeException $e) {
-            $this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_CONFLICT);
+        try {
+            $body = $this->_json_body();
+            $what = (string) ($body['what'] ?? $this->input->post('what') ?? 'all');
+            $types = array('all' => 'all', 'studies' => 'survey', 'citations' => 'citation');
+            if (!isset($types[$what])) {
+                throw new InvalidArgumentException('Reindex what: all, studies or citations.');
+            }
+            $counts = $this->search_index_manager->queue_reindex($types[$what]);
+            $this->set_response(array('status' => 'success', 'result' => $counts), REST_Controller::HTTP_OK);
         }
         catch (Exception $e) {
             $this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
         }
     }
 
-    /** POST background_cancel: cancel the background run (a running slice finishes first, up to a few seconds). */
-    public function background_cancel_post()
+    /** POST queue_cancel_reindex: remove the reindex (and sync) rows the worker has not processed yet. Edits stay. */
+    public function queue_cancel_reindex_post()
     {
         try {
-            $n = 0;
-            if ($this->db->table_exists('worker_jobs')) {
-                $this->load->library('worker_jobs');
-                $this->load->library('solr_index_job');
-                $n = $this->worker_jobs->cancel(Solr_index_job::JOB_TYPE);
-            }
-            $this->set_response(array('status' => 'success', 'result' => array('cancelled' => $n)), REST_Controller::HTTP_OK);
+            $n = $this->search_index_manager->cancel_reindex();
+            $this->set_response(array('status' => 'success', 'result' => array('removed' => $n)), REST_Controller::HTTP_OK);
         }
         catch (Exception $e) {
             $this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
@@ -1377,6 +1351,9 @@ class Solr extends MY_REST_Controller
      */
     public function tracking_sync_post()
     {
+        if ($this->_refuse_without_worker()) {
+            return;
+        }
         try {
             $counts = $this->search_index_manager->sync('all');
             $this->set_response(array('status' => 'success', 'result' => $counts), REST_Controller::HTTP_OK);
@@ -1389,6 +1366,9 @@ class Solr extends MY_REST_Controller
     /** POST queue_retry_failed: the failed search index changes back to pending, for the worker (or the next edit). */
     public function queue_retry_failed_post()
     {
+        if ($this->_refuse_without_worker()) {
+            return;
+        }
         try {
             $this->load->library('search_index_manager');
             $n = $this->search_index_manager->requeue_failed();
@@ -1400,19 +1380,19 @@ class Solr extends MY_REST_Controller
     }
 
     /**
-     * Indexing from the browser while a worker runs a reindex would index the same documents twice: refused (409).
-     * Only while a worker is running (Solr_index_job::blocking()): a run waiting for a worker blocks nothing.
-     * Returns true when refused (the response is set).
+     * Queuing work for the worker (a reindex, missing and stale, failed rows again) only while a worker runs: otherwise
+     * nothing would process it. Returns true when refused (409, the response is set).
      */
-    private function _refuse_while_background()
+    private function _refuse_without_worker()
     {
-        $this->load->library('solr_index_job');
-        if (!$this->solr_index_job->blocking()) {
+        $this->load->library('search_index_manager');
+        $worker = $this->search_index_manager->worker_status();
+        if (!empty($worker['running'])) {
             return false;
         }
         $this->set_response(array(
             'status'  => 'failed',
-            'message' => 'The worker is running a background indexing run. Wait for it, or cancel it, first.',
+            'message' => 'The NADA worker is not running: start it first (php index.php cli/worker run), or index from the browser.',
         ), REST_Controller::HTTP_CONFLICT);
         return true;
     }
@@ -1420,7 +1400,7 @@ class Solr extends MY_REST_Controller
     /**
      * Record a browser batch in the search index tracking (Search_index_manager::record_indexed()). A browser pass
      * over the variables (import_variables_batch) is not recorded: a page may stop or resume anywhere, so it never
-     * knows that a whole pass was done; the background run does.
+     * knows that a whole pass was done (a queued reindex, or cli/solr index_variables from the start, is recorded).
      */
     private function _track($object_type, $after, $through, $since, array $classes)
     {

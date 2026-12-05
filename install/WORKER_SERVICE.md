@@ -3,11 +3,11 @@
 The NADA worker is a single background process for work that should not run inside a web request. It currently does two
 things:
 
-- **search_index**: applies the Solr search index changes that web requests left for it (study and variable
-  indexing), and retries changes that failed, for example while Solr was down.
+- **search_index**: keeps Solr up to date from the search index queue (`search_index_queue`). It checks the queue
+  every few seconds and indexes what is waiting: changes from edits (study and variable indexing), full reindexes
+  queued from Admin > Solr (section 6), and retries of changes that failed, for example while Solr was down.
 - **jobs**: runs one-off jobs from the `worker_jobs` table. The handlers are listed in `application/config/worker.php`
-  (`worker_job_handlers`). The first is `solr_index`: a full Solr reindex started from Admin > Solr or the command
-  line (section 6). Later heavy tasks will be added the same way.
+  (`worker_job_handlers`). There are none yet; later heavy tasks will be added this way.
 
 Only one worker runs at a time. The worker holds a slot (`worker_state`, row `main`) and renews a lease on it. A second
 worker started at the same time exits with code 3. If a worker dies, the next one takes over once the lease has run out
@@ -15,7 +15,7 @@ worker started at the same time exits with code 3. If a worker dies, the next on
 
 You need the worker if you set `search_index_processing = worker`, or to reindex Solr in the background. With the
 default `inline` processing, Solr indexing still happens during the web request. A running worker still retries failed
-changes, so it is useful with `inline` too.
+changes and processes queued reindexes, so it is useful with `inline` too.
 
 ## 1. Create the tables
 
@@ -125,8 +125,10 @@ With a schedule, indexing starts up to a minute after the change.
 | `cli/worker status` | Whether a worker is running, its last heartbeat and last error, the search index queue and the job counts. |
 | `cli/worker stop` | Ask the running worker to exit. It notices within a few seconds, on any host. |
 | `cli/worker retry_failed` | Put failed jobs back to pending, with their attempt counts reset. |
-| `cli/worker solr_index all` | Queue a Solr reindex for the worker: `all`, `studies`, `variables`, `citations`, or `survey SID` (one study and its variables). |
-| `cli/worker cancel solr_index` | Cancel the background reindex. |
+| `cli/worker reindex all` | Queue a full Solr reindex in the search index queue: `all`, `studies` (with their variables) or `citations`. |
+| `cli/worker queue_changes` | Queue what the index tracking says is missing or stale. |
+| `cli/worker cancel_reindex` | Remove the queued reindex items not processed yet. Edits stay queued. |
+| `cli/worker cancel TYPE` | Cancel the waiting and running jobs of a job type. |
 
 Exit codes of `run`: 0 when it finished or was stopped, 2 when the tables are missing or an option is wrong, and 3 when
 another worker holds the slot.
@@ -154,44 +156,47 @@ Run the worker before you switch to `worker`. Otherwise study indexing waits in 
 Admin > Solr can index in two ways:
 
 - **From the browser**, as before: the **Start** button on the Index studies, Index variables, Index by survey and
-  Index citations pages. The page sends batch after batch while it stays open.
-- **In the background**: the **Run in the background** panel on the same pages (and on the Dashboard, where you can
-  choose all, studies, variables or citations). The worker does the work, so you can close the page. The panel shows
-  whether the worker runs, the progress of each part against the database count, and errors, and has a **Cancel**
-  button. The Dashboard also shows the search index queue (changes from edits) and can retry the failed ones.
+  Index citations pages. The page sends batch after batch while it stays open. Use it when no worker runs.
+- **Through the queue**: the **Search index queue** panel on the Dashboard (collapsed; its header shows whether the
+  worker runs and what waits). **Queue full reindex** (studies with their variables, citations, or both) puts every
+  item in the search index queue, and the worker indexes them. You can close the page. The panel shows how many edits
+  and reindex items wait and how many failed, and has **Cancel reindex** and **Retry failed**. Queuing (a reindex,
+  missing and stale, failed again) is possible only while the worker runs; the API answers 409 otherwise. Cancel
+  always works.
 
 The same from the command line:
 
 ```
-php index.php cli/worker solr_index all        # or studies, variables, citations, or: survey 123
-php index.php cli/worker status                # progress
-php index.php cli/worker cancel solr_index
+php index.php cli/worker reindex all          # or studies, citations
+php index.php cli/worker status               # what waits in the queue
+php index.php cli/worker cancel_reindex
 ```
 
-How a background run works:
+How a queued reindex works:
 
-- It runs in slices of about 30 seconds (`solr_worker_slice_seconds` in `config/solr.php`). Each slice is a job, and
-  continues by ids from where the previous one stopped. If the worker is restarted, at most one slice is done again,
-  which is harmless because indexing overwrites documents.
-- A cancel takes effect when the running slice ends.
-- Each part (studies, variables, citations) is committed when it is finished.
-- If Solr does not answer, the slice is tried again after 1, 4, 9 … minutes, up to 5 times. After that the run is
-  failed, and you start it again.
-- Only one background run at a time. While one is waiting or running, the browser's Start buttons and **Clear index**
-  are disabled, and the batch API answers 409, so the same documents are not indexed twice.
-- A run doesn't clear the index first. Documents of deleted studies are removed by the search index queue (or
-  **Clear index**, then a full run).
+- Each study and citation is a queue row (a full refresh). Rows already queued for an item are kept, and a waiting
+  partial or variables-only change becomes a full one. Documents of deleted studies and citations are queued as
+  deletes.
+- Edits are processed first: a reindex never holds up the indexing of a study someone just changed.
+- The worker indexes the reindex rows in batches (`worker_batch_size`, 50): the study documents of a batch in one Solr
+  request, then each study's variables. Edits, deletes and retries are processed one by one.
+- A failed item is tried again after 1, 4, 9 … minutes, up to `search_index_max_attempts`; the others go on. While
+  Solr does not answer, nothing is tried.
+- If the worker is restarted, it continues with what is still queued.
+- **Cancel reindex** removes the reindex rows not processed yet; edits stay. The removed items show as missing in the
+  index tracking until they are indexed again.
+- The index is not cleared first, so search keeps working during the reindex. To start from an empty index, use
+  **Clear index**, then queue a full reindex.
 
-Every full reindex records what it did in the search index tracking: the background run, the browser batches, and
-`cli/solr index_*`. Studies and citations it indexed are marked indexed in `search_index_state`, and queued changes it
-covered are removed from `search_index_queue`. Changes made during the run stay queued. A study whose variables were
-not reindexed (a studies-only run) keeps its queued full refresh. A browser pass over all variables isn't recorded,
-because the page can't tell that it went through all of them; the background run and `cli/solr index_variables`
-from the start are.
+Every item the queue indexes is recorded in the search index tracking (`search_index_state`). So are the browser
+batches and `cli/solr index_*`, which index straight from the catalog: studies and citations they index are marked
+indexed, and queued changes they covered are removed. A browser pass over all variables isn't recorded, because the
+page can't tell that it went through all of them; `cli/solr index_variables` from the start is.
 
 The Dashboard's **Index tracking** shows how many studies and citations are recorded as indexed, which are
 **missing** (never recorded as indexed) and which are **stale** (deleted from the catalog but still recorded).
-**Queue missing and stale** sends just those to the worker.
+**Queue missing and stale** queues just those. Tracking starts afresh when the index engine (`search_index_engine`)
+changes, so after switching to Solr, everything shows as missing until it is indexed again.
 
 ## 7. After a deploy
 
@@ -210,16 +215,13 @@ With cron or Task Scheduler, the next run picks up the new code.
 | Setting | Default | Meaning |
 |---|---|---|
 | `worker_tasks` | search_index, jobs | Tasks checked each round, in this order. |
-| `worker_job_handlers` | solr_index | `job_type => library` implementing `Worker_job_handler`. |
+| `worker_job_handlers` | (none) | `job_type => library` implementing `Worker_job_handler`. |
 | `worker_lease_seconds` | 300 | How long the slot stays held without renewal; after that another worker may take over. |
 | `worker_idle_seconds` | 3 | Wait after a round with nothing to do. |
 | `worker_max_seconds` / `worker_max_jobs` / `worker_max_memory` | 3600 / 5000 / 256 MB | When a running worker exits so it can be restarted fresh (0 = no limit). |
-| `worker_batch_size` | 50 | Items per task per round. |
+| `worker_batch_size` | 50 | Items per task per round (also the size of a reindex batch). |
 | `worker_job_max_attempts` | 5 | Default tries of a job. |
 | `worker_jobs_keep_days` | 7 | How long finished jobs are kept. |
-
-In `config/solr.php`: `solr_worker_slice_seconds` (30), the length of a background reindex slice (0 = one batch per
-slice).
 
 ## 9. Adding a job type (developers)
 
@@ -242,7 +244,7 @@ slice).
 
    A handler that throws an exception is tried again later. For long work, return
    `new Worker_job_continuation($next_payload, $progress)` to queue the next slice as a new job, and call
-   `$ctx->progress(array(...))` to show progress while a slice runs (see `Solr_index_job`).
+   `$ctx->progress(array(...))` to show progress while a slice runs.
 
 2. Register it in `application/config/worker.php`: `'example' => 'Example_job'`.
 

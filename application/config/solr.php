@@ -10,10 +10,6 @@ $config['solr_host'] = getenv('NADA_SOLR_HOST') ?: "localhost";
 $config['solr_port'] = getenv('NADA_SOLR_PORT') ?: "8983";
 $config['solr_collection'] = getenv('NADA_SOLR_CORE') ?: "nada";
 
-// Background reindex in the NADA worker (Admin > Solr, "In the background"): seconds per slice. Each slice is a
-// job; a restart of the worker repeats at most one slice, and a cancel takes effect after it. 0 = one batch per slice.
-$config['solr_worker_slice_seconds'] = 30;
-
 // Timeout settings (in seconds)
 $config['solr_timeout'] = 300; // indexing: 5 minutes for large variable batches (CLI, admin batch import)
 $config['solr_connect_timeout'] = 10; // 10 seconds connection timeout

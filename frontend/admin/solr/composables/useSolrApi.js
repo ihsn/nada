@@ -81,10 +81,10 @@ export function useSolrApi() {
     importVariablesBySurveyBatch: (surveyId, startRow, limit) =>
       post(`import_variables_by_survey_batch/${surveyId}/${startRow}/${limit}`),
     getAllSurveyIds: () => get('get_all_survey_ids'),
-    // indexing in the background: the NADA worker
+    // indexing in the background: the search index queue, processed by the NADA worker
     background: () => get('background'),
-    backgroundStart: (what, sid) => post('background_start', { what, sid: sid || null }),
-    backgroundCancel: () => post('background_cancel'),
+    queueReindex: (what) => post('queue_reindex', { what }),
+    queueCancelReindex: () => post('queue_cancel_reindex'),
     queueRetryFailed: () => post('queue_retry_failed'),
     trackingSync: () => post('tracking_sync'),
     schema: () => get('schema'),

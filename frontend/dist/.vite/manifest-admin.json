@@ -1968,7 +1968,7 @@
     ]
   },
   "admin/solr/main.js": {
-    "file": "assets/admin/admin_solr-C1cVSD5e.js",
+    "file": "assets/admin/admin_solr-DQHASgVf.js",
     "name": "admin_solr",
     "src": "admin/solr/main.js",
     "isEntry": true,
@@ -1977,18 +1977,18 @@
       "_useAppConfig-PpwtSK1z.js",
       "_vue-router-C-wEJZOM.js",
       "__plugin-vue_export-helper-DlAUqK2U.js",
-      "_VCard-C9a-K0zq.js",
       "_VList-Cw5lHON_.js",
+      "_VCard-C9a-K0zq.js",
       "_VAlert-NXdEqBuU.js",
       "_VRow-B8_3WWuH.js",
       "_VSelect-nt1E4Qh9.js",
       "_VApp-DNrJlZW_.js",
-      "_VChip-BeHTFMMF.js",
+      "_VDialog-Tj3vwRXr.js",
       "_VSpacer-BP-BWm73.js",
+      "_VChip-BeHTFMMF.js",
       "_VCheckboxBtn-NfmafQKD.js",
       "_VCheckbox-DOGEWHGS.js",
       "_VDataTable-DwqR_bzz.js",
-      "_VDialog-Tj3vwRXr.js",
       "_VMain-DWVVZeM3.js",
       "_VContainer-HaXek79X.js",
       "_VSnackbar-ooCWvgjk.js",
@@ -2000,7 +2000,7 @@
       "_VTable-DKuJW8NF.js"
     ],
     "css": [
-      "assets/admin/admin_solr-DYegIftI.css"
+      "assets/admin/admin_solr-DR022lSM.css"
     ]
   },
   "admin/study_timeseries_data/main.js": {

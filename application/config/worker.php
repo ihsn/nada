@@ -10,7 +10,7 @@
  * Tasks: work the worker looks for every round, in this order. name => library (in application/libraries) that
  * implements Worker_task. A task does a bounded amount of work per call and returns how much it did.
  *   search_index  the search index queue for Solr (search_index_queue): changes not done during the web request
- *                 (search_index_processing = worker), and retries of failed ones
+ *                 (search_index_processing = worker), reindexes queued from Admin > Solr, and retries of failed ones
  *   jobs          the one-off jobs in worker_jobs, run by the handlers below
  */
 $config['worker_tasks'] = array(
@@ -20,12 +20,10 @@ $config['worker_tasks'] = array(
 
 /**
  * Job handlers: job_type => library implementing Worker_job_handler. A job is added with
- * $this->worker_jobs->push(job_type, payload); a type with no handler here fails.
- *   solr_index  a Solr reindex (studies, variables, citations, or one study), started from Admin > Solr
+ * $this->worker_jobs->push(job_type, payload); a type with no handler here fails. None yet: Solr indexing goes
+ * through the search_index task.
  */
-$config['worker_job_handlers'] = array(
-	'solr_index' => 'Solr_index_job',
-);
+$config['worker_job_handlers'] = array();
 
 /** Seconds a worker holds its slot without renewing it; another worker may take over after that. */
 $config['worker_lease_seconds'] = 300;
