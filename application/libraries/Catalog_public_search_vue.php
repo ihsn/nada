@@ -99,7 +99,7 @@ class Catalog_public_search_vue {
 				$out['ssr_page'] = isset($result['page']) ? (int) $result['page'] : 1;
 				$out['ssr_max_offset'] = isset($result['max_offset']) ? (int) $result['max_offset'] : null;
 			}
-		} catch (RuntimeException | Search_cursor_exception $e) {
+		} catch (RuntimeException | Search_cursor_exception | Search_page_out_of_range_exception $e) {
 			if (catalog_search_paging_error($e) !== null) {
 				return null;
 			}

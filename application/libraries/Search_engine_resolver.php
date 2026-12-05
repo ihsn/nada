@@ -22,8 +22,8 @@
  * nada_ai: nada-ai's OpenSearch serves studies, and variables and citations when nada-ai says it can.
  * nada-ai reports which engine it runs (Nada_ai_link); anything but OpenSearch is a configuration error, not
  * something to work around (backend_mismatch()).
- * Until Solr's variable search has been checked against this catalog's variable view, it is not asked for variables
- * and the database serves them (NATIVE_ENGINES_SERVE_VARIABLES).
+ * solr: Solr serves variables when the variable documents carry a copy of their study's fields
+ * (solr_variable_include_survey_metadata): the variable view filters on them. Without it, the database serves them.
  */
 require_once dirname(__FILE__) . '/Nada_ai_link.php';
 
@@ -46,9 +46,6 @@ class Search_engine_resolver
 
     const OBJECT_SURVEY   = 'survey';
     const OBJECT_CITATION = 'citation';
-
-    /** Solr has a variable search, but the catalog's variable view has not been checked with it. */
-    const NATIVE_ENGINES_SERVE_VARIABLES = false;
 
     /** Capability => the key in nada-ai's /info capabilities. */
     private static $nada_ai_capability = array(
@@ -145,11 +142,21 @@ class Search_engine_resolver
             return $this->nada_ai_supports($capability) ? self::NADA_AI : self::DATABASE;
         }
 
-        if ($capability === self::VARIABLES && !self::NATIVE_ENGINES_SERVE_VARIABLES) {
+        if ($capability === self::VARIABLES && $engine === self::SOLR && !$this->solr_serves_variables()) {
             return self::DATABASE;
         }
 
         return $engine;
+    }
+
+    /**
+     * Whether Solr can serve the variable view: the variable documents carry their study's fields (countries,
+     * collections, years, access form...), which its filters read.
+     */
+    public function solr_serves_variables()
+    {
+        $this->ci->config->load('solr', FALSE, TRUE);
+        return (bool) $this->ci->config->item('solr_variable_include_survey_metadata');
     }
 
     public function nada_ai_supports($capability)

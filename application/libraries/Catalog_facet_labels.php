@@ -164,7 +164,7 @@ class Catalog_facet_labels
         $this->ci->db->order_by('r.weight');
         // the search index may hold a repositoryid in another case than the table ("lsms" / "LSMS"): the collation
         // matches either in where_in, so look the count up the same way
-        $found_ci = array_change_key_case($found, CASE_LOWER);
+        $found_ci = $this->merge_case($found);
         $out = array();
         foreach ($this->ci->db->get('repositories r')->result_array() as $row) {
             $row['found'] = $found_ci[strtolower((string) $row['repositoryid'])] ?? 0;
@@ -210,14 +210,50 @@ class Catalog_facet_labels
         return $out;
     }
 
-    /** Tags are their own labels; ordered as Search_helper_model::get_active_tags() orders them. */
+    /**
+     * Tags are their own labels, one per tag whatever its case ("Test", "test" and "TEST" are one tag, as in the
+     * database's facet and the tag filter), shown as the database shows it; ordered as
+     * Search_helper_model::get_active_tags() orders them.
+     */
     private function tags(array $found)
     {
-        $tags = array_keys($found);
-        rsort($tags, SORT_STRING);
+        $found = $this->merge_case($found);
+        if (empty($found)) {
+            return array();
+        }
+
+        // the database's form of each tag: grouped by the collation, as get_active_tags() groups them
+        $this->ci->db->select('tag');
+        $this->ci->db->where_in('tag', array_map('strval', array_keys($found)));
+        $this->ci->db->group_by('tag');
+        $label = array();
+        foreach ($this->ci->db->get('survey_tags')->result_array() as $row) {
+            $key = mb_strtolower((string) $row['tag'], 'UTF-8');
+            if (!isset($label[$key])) {
+                $label[$key] = (string) $row['tag'];
+            }
+        }
+
         $out = array();
-        foreach ($tags as $tag) {
-            $out[$tag] = array('id' => $tag, 'title' => $tag, 'found' => $found[$tag]);
+        foreach ($found as $key => $count) {
+            $tag = isset($label[$key]) ? $label[$key] : $key;
+            $out[$tag] = array('id' => $tag, 'title' => $tag, 'found' => $count);
+        }
+        krsort($out, SORT_STRING | SORT_FLAG_CASE);
+        return $out;
+    }
+
+    /**
+     * Counts keyed by value, merged without case and keyed in lower case. An index built before its values were
+     * lowercased (or nada-ai's) may count "Test" and "test" apart: their counts are added, which counts a study
+     * holding both forms twice, as the database's tag facet does.
+     */
+    private function merge_case(array $found)
+    {
+        $out = array();
+        foreach ($found as $value => $count) {
+            $key = mb_strtolower((string) $value, 'UTF-8');
+            $out[$key] = ($out[$key] ?? 0) + (int) $count;
         }
         return $out;
     }

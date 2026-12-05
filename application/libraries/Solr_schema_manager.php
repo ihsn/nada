@@ -541,7 +541,40 @@ class Solr_schema_manager {
         $citation_result = $this->setup_citation_fields($replace_existing);
         $results['citation_fields'] = $citation_result;
 
+        // Custom facet fields (fq_<facet name>)
+        $results['dynamic_fields'] = $this->setup_dynamic_fields($replace_existing);
+
         return $results;
+    }
+
+    /**
+     * The dynamic field for custom facets: fq_<facet name> holds facet_terms ids (filters and sidebar counts).
+     * Without it, Solr's "add unknown fields" guessing (the _default configset) creates each fq_ field on first use
+     * with a guessed type; an fq_ field that already exists that way keeps its type until it is deleted.
+     *
+     * @return array{results: array} in the shape the other setup_*() methods return
+     */
+    public function setup_dynamic_fields($replace_existing = false)
+    {
+        $definition = array(
+            'name'        => 'fq_*',
+            'type'        => 'pint',
+            'indexed'     => true,
+            'stored'      => true,
+            'multiValued' => true,
+            'docValues'   => true,
+        );
+        $response = $this->make_schema_request(array('add-dynamic-field' => $definition));
+        $status = 'added';
+        if (isset($response['error']) || !empty($response['errors'])) {
+            if ($replace_existing) {
+                $response = $this->make_schema_request(array('replace-dynamic-field' => $definition));
+                $status = (isset($response['error']) || !empty($response['errors'])) ? 'error' : 'replaced';
+            } else {
+                $status = 'skipped';
+            }
+        }
+        return array('results' => array(array('field' => 'fq_*', 'status' => $status, 'response' => $response)));
     }
     
     /**

@@ -125,7 +125,7 @@
                 <?php echo sprintf(t('showing_variables'),
                     number_format(($variables['limit']*$current_page)-$variables['limit']+1),
                     number_format(($variables['limit']*($current_page-1))+ count($variables['rows'])),
-                    number_format($variables['found']));
+                    pager_found_label($variables));
                 ?>
             </div>
 
@@ -136,7 +136,7 @@
                     if(isset($active_repo) && isset($active_repo['repositoryid'])){
                         $catalog_url='catalog/'.$active_repo['repositoryid'];
                     }
-                    $pager_bar=(pager($variables['found'],$variables['limit'],$current_page,5,$catalog_url));
+                    $pager_bar=(pager($variables['found'],$variables['limit'],$current_page,5,$catalog_url,$variables));
                     echo $pager_bar;
                     ?>
                 </nav>

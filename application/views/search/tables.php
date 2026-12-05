@@ -283,7 +283,7 @@ else{
                     if(isset($active_repo) && isset($active_repo['repositoryid'])){
                         $catalog_url='catalog/'.$active_repo['repositoryid'];
                     }
-                    $pager_bar=(pager($surveys['found'],$surveys['limit'],$current_page,5,$catalog_url));
+                    $pager_bar=(pager($surveys['found'],$surveys['limit'],$current_page,5,$catalog_url,$surveys));
                     echo $pager_bar;
                     ?>
                 </nav>

@@ -253,7 +253,7 @@ if (in_array($tab_type, array('document', 'timeseries', 'script'))) {
             <div class="col-12 col-md-9 col-lg-8 d-flex justify-content-center justify-content-lg-end text-center">
                 <nav aria-label="Page navigation">
                     <?php
-                    $pager_bar = (pager($surveys['found'], $surveys['limit'], $current_page, 5));
+                    $pager_bar = (pager($surveys['found'], $surveys['limit'], $current_page, 5, '', $surveys));
                     echo $pager_bar;
                     ?>
                 </nav>

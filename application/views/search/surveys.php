@@ -388,7 +388,7 @@ if (isset($featured_studies) && is_array($featured_studies) ){
                 <?php echo sprintf(t('showing_studies'),
                     number_format(($surveys['limit']*$current_page)-$surveys['limit']+1),
                     number_format(($surveys['limit']*($current_page-1))+ $survey_rows_count),
-                    number_format($surveys['found']));
+                    pager_found_label($surveys));
                 ?>
             </div>
 
@@ -399,7 +399,7 @@ if (isset($featured_studies) && is_array($featured_studies) ){
                     if(isset($active_repo) && isset($active_repo['repositoryid'])){
                         $catalog_url='catalog/'.$active_repo['repositoryid'];
                     }
-                    $pager_bar=(pager($surveys['found'],$surveys['limit'],$current_page,5,$catalog_url));
+                    $pager_bar=(pager($surveys['found'],$surveys['limit'],$current_page,5,$catalog_url,$surveys));
                     echo $pager_bar;
                     ?>
                 </nav>

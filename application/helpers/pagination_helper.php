@@ -8,76 +8,112 @@
  * @param	current_page	current page - gets highlighted as active
  * @param	adjacents		how many page numbers to show before and after current page
  * @param   page_url        page url
+ * @param   paging          optional: the search result (its max_offset, next_cursor, prev_cursor,
+ *                          found_is_lower_bound). With a max_offset, page numbers stop at max_offset/limit and
+ *                          the search continues with Previous/Next links that carry a cursor (data-cursor, ?cursor=).
  *
  * @return	string	httml formatted pager
  */	
 if ( ! function_exists('pager'))
 {
-    function pager($total_records, $limit = null, $current_page = null, $adjacents = null, $page_url='')
+    function pager($total_records, $limit = null, $current_page = null, $adjacents = null, $page_url='', $paging = null)
     {
-        $total_pages=ceil($total_records / $limit);
+        $limit = max(1, (int) $limit);
+        $current_page = max(1, (int) $current_page);
+        $total_pages = (int) ceil($total_records / $limit);
 
-        if ($total_pages<2)
+        // pages reached by number: up to the search's max_offset (past it: cursors)
+        $max_offset = is_array($paging) && !empty($paging['max_offset']) ? (int) $paging['max_offset'] : 0;
+        $numbered_pages = $max_offset > 0 ? min($total_pages, (int) floor($max_offset / $limit)) : $total_pages;
+        $next_cursor = is_array($paging) ? (string) ($paging['next_cursor'] ?? '') : '';
+        $prev_cursor = is_array($paging) ? (string) ($paging['prev_cursor'] ?? '') : '';
+        $more_by_cursor = $max_offset > 0 && ($total_pages > $numbered_pages || !empty($paging['found_is_lower_bound']));
+
+        if ($total_pages < 2 && $next_cursor === '' && $prev_cursor === '')
         {
             return false;
         }
 
-        $result = range(1, ceil($total_records / $limit));
         $search_qs='?'.get_querystring( array('tab_type','ps','sk', 'vk', 'vf','view','topic','country','from','to','sort_by','sort_order','collection'));
-
-        if (($adjacents = floor($adjacents / 2) * 2 + 1) >= 1)
-        {
-            $result = array_slice($result, max(0, min(count($result) - $adjacents, intval($current_page) - ceil($adjacents / 2))), $adjacents);
-        }
+        $page_link = function ($page) use ($page_url, $search_qs) {
+            return site_url("$page_url/").$search_qs.'&page='.$page;
+        };
+        $cursor_link = function ($page, $cursor) use ($page_url, $search_qs) {
+            return site_url("$page_url/").$search_qs.'&page='.$page.'&cursor='.rawurlencode($cursor);
+        };
 
         $output=array();
-        if ($current_page>1 && $total_pages>1)
-        {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link"> &laquo; </a></li>',
-                site_url("$page_url/").$search_qs.'&page=1',1
-            );
 
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%s">'.t('prev').' </a></li>',
-                site_url("$page_url/").$search_qs.'&page='.($current_page-1),
-                $current_page-1,
-                t('prev')
-            );
+        // Previous: by cursor on a page reached by cursor, else by number
+        if ($prev_cursor !== '')
+        {
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d" data-cursor="%s">%s </a></li>',
+                html_escape($cursor_link($current_page-1, $prev_cursor)), $current_page-1, html_escape($prev_cursor), t('prev'));
+        }
+        elseif ($current_page>1 && $current_page-1 <= $numbered_pages)
+        {
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="1"> &laquo; </a></li>',
+                html_escape($page_link(1)));
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d">%s </a></li>',
+                html_escape($page_link($current_page-1)), $current_page-1, t('prev'));
         }
 
-        foreach($result as $page)
+        // page numbers, around the current page, within the numbered pages
+        if ($numbered_pages >= 1)
         {
-            $css='';
-            if($page==$current_page)
+            $result = range(1, $numbered_pages);
+            if (($adjacents = floor($adjacents / 2) * 2 + 1) >= 1)
             {
-                $css='active';
+                $result = array_slice($result, max(0, min(count($result) - $adjacents, intval($current_page) - ceil($adjacents / 2))), $adjacents);
             }
-
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link %s" data-page="%s">%s</a></li>',
-                site_url("$page_url/").$search_qs.'&page='.$page,
-                $css,
-                $page,
-                $page);
+            foreach($result as $page)
+            {
+                $css = ($page==$current_page) ? 'active' : '';
+                $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link %s" data-page="%s">%s</a></li>',
+                    html_escape($page_link($page)), $css, $page, $page);
+            }
+        }
+        if ($current_page > $numbered_pages && $numbered_pages >= 1)
+        {
+            // a page past the numbered ones (reached by cursor): its number, not a link
+            $output[]=sprintf('<li class="page-item disabled"><span class="page-link">&hellip;</span></li><li class="page-item active"><span class="page-link">%d</span></li>',
+                $current_page);
         }
 
-        if ($current_page<$total_pages)
+        // Next: by cursor where the result has one, else by number
+        if ($next_cursor !== '')
         {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%s"> %s </a></li>',
-                site_url("$page_url/").$search_qs.'&page='.($current_page+1),
-                $current_page+1,
-                t('next')
-            );
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d" data-cursor="%s"> %s </a></li>',
+                html_escape($cursor_link($current_page+1, $next_cursor)), $current_page+1, html_escape($next_cursor), t('next'));
+        }
+        elseif ($current_page<$numbered_pages)
+        {
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d"> %s </a></li>',
+                html_escape($page_link($current_page+1)), $current_page+1, t('next'));
+        }
 
+        // Last: only when the last page is reached by number
+        if ($current_page<$numbered_pages && !$more_by_cursor)
+        {
             $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%s" title="%s">&raquo;</a></li>',
-                site_url("$page_url/").$search_qs.'&page='.($total_pages),
-                $total_pages,t('Last')
-            );
-
+                html_escape($page_link($numbered_pages)), $numbered_pages, t('Last'));
         }
 
         $pager='<ul class="pagination pagination-md custom-pager">';
         $pager.=implode('',$output);
         $pager.=' </ul>';
         return $pager;
+    }
+}
+
+/**
+ * A search result's match count for display: "100,000+" when the count stopped at a cap (found_is_lower_bound).
+ */
+if ( ! function_exists('pager_found_label'))
+{
+    function pager_found_label(array $result)
+    {
+        return number_format((int) ($result['found'] ?? 0)) . (!empty($result['found_is_lower_bound']) ? '+' : '');
     }
 }
 

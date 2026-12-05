@@ -18,6 +18,12 @@ class Solr_manager {
     var $ci;
     var $solr_config;
 
+    /** @var Solarium\Client|null one client per request (get_solarium_client()) */
+    private $client = null;
+
+    /** @var int|null seconds a Solr request may take, in place of solr_timeout (see set_request_timeout()) */
+    private $request_timeout = null;
+
 
     /**
      * Constructor - Initialize Solr manager
@@ -38,8 +44,48 @@ class Solr_manager {
 
         log_message('debug', "Solr Class Initialized");
 
-        ini_set('memory_limit','256M');
+        // raise the memory limit for indexing, never lower it: this class is also loaded by web requests (inline index
+        // updates after a DDI import) that may run with a higher limit
+        $this->raise_memory_limit('256M');
         ini_set('sqlsrv.ClientBufferMaxKBSize','524288');
+    }
+
+    /** Set memory_limit to $limit unless it is already higher (or unlimited). */
+    private function raise_memory_limit($limit)
+    {
+        $to_bytes = function ($value) {
+            $value = trim((string) $value);
+            if ($value === '' || $value === '-1') {
+                return -1;
+            }
+            $unit = strtolower(substr($value, -1));
+            $n = (int) $value;
+            switch ($unit) {
+                case 'g': return $n * 1024 * 1024 * 1024;
+                case 'm': return $n * 1024 * 1024;
+                case 'k': return $n * 1024;
+            }
+            return $n;
+        };
+        $current = $to_bytes(ini_get('memory_limit'));
+        if ($current !== -1 && $current < $to_bytes($limit)) {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
+    /**
+     * Run an update request. Changes become visible within solr_commit_within_ms (Solr commitWithin): no explicit
+     * commit is sent, so a run of changes (bulk publish, imports) does not open a new searcher for each one.
+     *
+     * @param Solarium\QueryType\Update\Query\Query $update
+     */
+    private function send_update($update)
+    {
+        $within = (int) $this->ci->config->item('solr_commit_within_ms');
+        if ($within > 0) {
+            $update->addParam('commitWithin', $within);
+        }
+        return $this->get_solarium_client()->update($update);
     }
 
     /**
@@ -66,10 +112,15 @@ class Solr_manager {
      */
     function get_solarium_client()
     {
+        // one client (and connection) per request, not one per update call
+        if ($this->client !== null) {
+            return $this->client;
+        }
+
         $adapter = new Curl();
         
         // Set timeout for large batches of rows
-        $timeout = $this->ci->config->item('solr_timeout');
+        $timeout = $this->request_timeout !== null ? $this->request_timeout : $this->ci->config->item('solr_timeout');
         if ($timeout) {
             $adapter->setTimeout((int)$timeout);
         }
@@ -81,7 +132,24 @@ class Solr_manager {
         }
         
         $eventDispatcher = new Symfony\Component\EventDispatcher\EventDispatcher();
-        return new Solarium\Client($adapter, $eventDispatcher, $this->solr_config);
+        $this->client = new Solarium\Client($adapter, $eventDispatcher, $this->solr_config);
+        return $this->client;
+    }
+
+    /**
+     * The time each Solr request may take, in place of solr_timeout (meant for CLI and batch indexing): an index update
+     * made inside a web request (publish, edit) must not hold it for minutes when Solr is stuck. Per request, not per
+     * update: a study's variables still go in batches.
+     *
+     * @param int $seconds
+     */
+    function set_request_timeout($seconds)
+    {
+        $seconds = max(1, (int) $seconds);
+        if ($seconds !== $this->request_timeout) {
+            $this->request_timeout = $seconds;
+            $this->client = null; // the next request uses a client with this timeout
+        }
     }
 
     /**
@@ -297,6 +365,9 @@ class Solr_manager {
                 'var_question' => $row['qstn'],
                 'var_survey_id'=> $row['sid'],
                 'var_uid'      => $row['var_uid'],
+                // the variable view's name and label sorts (case-insensitive, as the database's)
+                'var_name_sort'  => self::sort_value($row['name']),
+                'var_label_sort' => self::sort_value($row['labl']),
             );
 
             // Pass through year fields selected from the surveys JOIN
@@ -309,6 +380,27 @@ class Solr_manager {
         return $transformed_rows;
     }
     
+
+    /**
+     * A value as a sort field (title_sort, nation_sort, var_name_sort, var_label_sort) holds it: trimmed, at most 200
+     * characters, folded as NADA's default collation (utf8_general_ci) compares: without accents, in upper case, so
+     * the order is the database's (é = E = e; _ and [ after Z).
+     */
+    public static function sort_value($value)
+    {
+        $value = trim((string) $value);
+        if ($value !== '' && class_exists('Normalizer', false)) {
+            $decomposed = Normalizer::normalize($value, Normalizer::FORM_D);
+            $stripped = $decomposed !== false ? preg_replace('/\p{Mn}+/u', '', $decomposed) : null;
+            if ($stripped !== null) {
+                $value = $stripped;
+            }
+        }
+        $value = mb_substr(mb_strtoupper($value, 'UTF-8'), 0, 200, 'UTF-8');
+        // Solr drops empty strings (RemoveBlankFieldUpdateProcessor), and a missing value does not sort as the
+        // database's '' does: a space, which no trimmed value starts with, sorts first ascending and last descending
+        return $value === '' ? ' ' : $value;
+    }
 
     /**
      * Import surveys in batches
@@ -389,6 +481,8 @@ class Solr_manager {
         $batch_repositories = $this->batch_load_survey_repositories($survey_ids);
         $batch_years = $this->batch_load_survey_years($survey_ids);
         $batch_tags = $this->batch_load_survey_tags($survey_ids);
+        $batch_topics = $this->batch_load_survey_topics($survey_ids);
+        $batch_databases = $this->batch_load_survey_databases($survey_ids);
         $batch_user_facets = $this->batch_load_user_facets($survey_ids);
         
         // Batch load regions for all unique countries across all surveys
@@ -413,6 +507,13 @@ class Solr_manager {
             //survey tags - use batch loaded data
             $rows[$key]['tags'] = isset($batch_tags[$row['survey_uid']]) ? $batch_tags[$row['survey_uid']] : array();
 
+            //facet fields (dynamic sidebar counts), topics and timeseries databases
+            $this->add_facet_fields(
+                $rows[$key],
+                $batch_topics[$row['survey_uid']] ?? array(),
+                $batch_databases[$row['survey_uid']] ?? array()
+            );
+
             //regions - use batch loaded data
             $rows[$key]['regions'] = $this->derive_regions_from_countries_batch($rows[$key]['countries'], $regions_by_country);
 
@@ -435,12 +536,12 @@ class Solr_manager {
             
             // Add title_sort for sorting (string field with docValues)
             if (isset($rows[$key]['title'])) {
-                $rows[$key]['title_sort'] = $rows[$key]['title'];
+                $rows[$key]['title_sort'] = self::sort_value($rows[$key]['title']);
             }
             
             // Add nation_sort for sorting (string field with docValues)
             if (isset($rows[$key]['nation'])) {
-                $rows[$key]['nation_sort'] = $rows[$key]['nation'];
+                $rows[$key]['nation_sort'] = self::sort_value($rows[$key]['nation']);
             }
 
             // var_keywords
@@ -475,8 +576,7 @@ class Solr_manager {
         $client=$this->get_solarium_client();
         $update = $client->createUpdate();
         $update->addDeleteQuery($query);
-        $update->addCommit();
-        $result = $client->update($update);
+        $this->send_update($update);
     }
 
 
@@ -762,7 +862,7 @@ class Solr_manager {
 		}
 
         // this executes the query and returns the result
-        $result = $client->update($update);
+        $result = $apply_commit ? $client->update($update) : $this->send_update($update);
 
 		/*
 		echo " updated applied " .date("H:i:s")."\r\n";
@@ -770,7 +870,6 @@ class Solr_manager {
 		echo 'Query status: ' . $result->getStatus(). '<br/>';
 		echo 'Query time: ' . $result->getQueryTime();
 		*/
-		unset($client);
     }
     
 
@@ -829,12 +928,88 @@ class Solr_manager {
         return $this->process_delta_update($table='surveys', 'delete', $id);
     }	
     
+    /**
+     * A study's options changed (published, filters): replace its study document, without re-indexing its variables.
+     *
+     * Not a Solr atomic update: that rebuilds the document from its stored fields, and keywords, var_keywords and
+     * methodology are not stored, so they were lost (the study then stopped matching keyword searches). The document
+     * is rebuilt from the database instead, which costs about the same for one study.
+     */
     function survey_atomic_update($id)
     {
-        $options=$this->get_survey_by_id($id,$inc_keywords=false);
-        if($options){
-            $this->atomic_update('id','survey-'.$id,$options);
+        $survey = $this->get_survey_by_id($id, $inc_keywords = true);
+        if ($survey) {
+            $this->index_documents(array($survey));
+            $this->sync_variable_study_fields($id);
         }
+    }
+
+    /**
+     * The variable documents of a study carry a copy of some of its fields (solr_survey_metadata_fields), which the
+     * variable view filters and sorts on. A partial update can change them (title, year, collection, access form...):
+     * when the copy on the study's variables no longer matches the database, its variables are indexed again. Reads
+     * one variable document; does nothing when the copy matches, when the study has no variables in the index, or
+     * when variables carry no copy (solr_variable_include_survey_metadata off).
+     *
+     * @param int $id surveys.id
+     * @return bool whether the variables were indexed again
+     */
+    public function sync_variable_study_fields($id)
+    {
+        $id = (int) $id;
+        if (!$this->ci->config->item('solr_variable_include_survey_metadata')) {
+            return false;
+        }
+        $expected = $this->comparable_study_fields($this->load_survey_metadata($id));
+        if (empty($expected)) {
+            return false;
+        }
+
+        $client = $this->get_solarium_client();
+        $query  = $client->createSelect();
+        $query->setQuery('var_survey_id:' . $id);
+        $query->createFilterQuery('doctype')->setQuery('doctype:2');
+        $query->setFields(array_keys($expected));
+        $query->addSort('var_uid', $query::SORT_ASC);
+        $query->setRows(1);
+        $docs = $client->select($query)->getData()['response']['docs'];
+        if (empty($docs)) {
+            return false;
+        }
+
+        $actual = $this->comparable_study_fields($docs[0], array_keys($expected));
+        if ($actual === $expected) {
+            return false;
+        }
+
+        $this->delete_document('var_survey_id:' . $id);
+        $this->import_survey_variables($id);
+        return true;
+    }
+
+    /**
+     * Study fields, as strings in sorted lists, so a copy read back from Solr compares equal to the database's.
+     * Sort fields are left out (not stored).
+     *
+     * @param array $fields
+     * @param array|null $keys the fields to compare (missing ones are empty); null = the keys of $fields
+     * @return array
+     */
+    private function comparable_study_fields(array $fields, $keys = null)
+    {
+        $out = array();
+        foreach ($keys !== null ? $keys : array_keys($fields) as $key) {
+            if (substr($key, -5) === '_sort') {
+                continue;
+            }
+            $value = isset($fields[$key]) ? $fields[$key] : array();
+            $value = array_map('strval', is_array($value) ? array_values($value) : array($value));
+            $value = array_values(array_filter(array_unique($value), 'strlen'));
+            sort($value, SORT_STRING);
+            $out[$key] = $value;
+        }
+        ksort($out);
+        return $out;
     }
 
     function atomic_update($key_field,$key_value, $options)
@@ -855,12 +1030,8 @@ class Solr_manager {
             }
         }
 
-        //add document and commit
         $update->addDocument($doc);
-        //$update->addCommit();
-
-        // this executes the query and returns the result
-        $result = $client->update($update);
+        $result = $this->send_update($update);
         
         /*
         echo '<pre>';
@@ -938,6 +1109,12 @@ class Solr_manager {
         $survey['years']=$this->load_survey_years($survey['survey_uid']);
         //survey tags
         $survey['tags']=$this->load_survey_tags($survey['survey_uid']);
+        $sid = (int) $survey['survey_uid'];
+        $this->add_facet_fields(
+            $survey,
+            $this->batch_load_survey_topics(array($sid))[$sid] ?? array(),
+            $this->batch_load_survey_databases(array($sid))[$sid] ?? array()
+        );
         $survey['regions']=$this->derive_regions_from_countries($survey['countries']);
         
         //extract methodology from metadata
@@ -962,12 +1139,12 @@ class Solr_manager {
         
         // Add title_sort for sorting (string field with docValues)
         if (isset($survey['title'])) {
-            $survey['title_sort'] = $survey['title'];
+            $survey['title_sort'] = self::sort_value($survey['title']);
         }
         
         // Add nation_sort for sorting (string field with docValues)
         if (isset($survey['nation'])) {
-            $survey['nation_sort'] = $survey['nation'];
+            $survey['nation_sort'] = self::sort_value($survey['nation']);
         }
 
         // var_keywords
@@ -1009,57 +1186,51 @@ class Solr_manager {
     {
         set_time_limit(0);
 
-        $this->ci->db->select("2 as doctype,
-            uid as id,
-            fid,
-            vid,
-            name,
-            labl,
-            qstn,
-            sid,
-            uid as var_uid
-                ",FALSE);
-        $this->ci->db->where('sid',$survey_id);
-        $this->ci->db->limit($limit);
-        $this->ci->db->order_by('uid ASC');
-
-        if ($start_row){
-            $this->ci->db->where("uid >",$start_row,false);
-        }
-
-        $rows=$this->ci->db->get("variables")->result_array();
-
-        if (!$rows){
-            return false;
-        }
-
-        // Transform variable fields to use var_ prefix
-        $transformed_rows = $this->map_variable_fields($rows);
-
-        // Add survey metadata if enabled
-        $include_metadata = $this->ci->config->item('solr_variable_include_survey_metadata');
-        if ($include_metadata) {
+        // the study's metadata is the same for every batch: read it once
+        $survey_metadata = array();
+        if ($this->ci->config->item('solr_variable_include_survey_metadata')) {
             $survey_metadata = $this->load_survey_metadata($survey_id);
+        }
+
+        // a loop, not recursion: a study with tens of thousands of variables is hundreds of batches
+        do {
+            $this->ci->db->select("2 as doctype,
+                uid as id,
+                fid,
+                vid,
+                name,
+                labl,
+                qstn,
+                sid,
+                uid as var_uid
+                    ",FALSE);
+            $this->ci->db->where('sid',$survey_id);
+            $this->ci->db->limit($limit);
+            $this->ci->db->order_by('uid ASC');
+
+            if ($start_row){
+                $this->ci->db->where("uid >",$start_row,false);
+            }
+
+            $rows=$this->ci->db->get("variables")->result_array();
+            if (!$rows){
+                return false;
+            }
+
+            // Transform variable fields to use var_ prefix
+            $transformed_rows = $this->map_variable_fields($rows);
             if (!empty($survey_metadata)) {
                 foreach ($transformed_rows as &$row) {
                     $row = array_merge($row, $survey_metadata);
                 }
-                log_message('debug', 'Added survey metadata to ' . count($transformed_rows) . ' variables for survey ' . $survey_id);
+                unset($row);
             }
-        }
 
-        $last_row_id=NULL;
-
-        //row variable id
-        $last_row_id=$transformed_rows[ count($transformed_rows)-1]['var_uid'];
-        $this->index_documents($transformed_rows,'v-');
-        unset($transformed_rows);
-
-        if ($loop){
-            //recursively call to fetch next batch of rows
-            $this->import_survey_variables($survey_id,$last_row_id,$limit,$loop);
-        }
-
+            $start_row = $transformed_rows[count($transformed_rows) - 1]['var_uid'];
+            $this->index_documents($transformed_rows,'v-');
+            $batch_count = count($transformed_rows);
+            unset($transformed_rows, $rows);
+        } while ($loop && $batch_count >= $limit);
     }
 
 
@@ -1730,6 +1901,63 @@ class Solr_manager {
      * @return array Years indexed by survey ID
      */
     /**
+     * The exact-value fields the sidebar facets count (see config/solr.php): repository ids and tags, lowercased,
+     * topic ids and timeseries database idnos. $doc must already have repositories and tags.
+     *
+     * Repository ids and tags are compared without case in the database (the collation) and in the Solr filters
+     * (`repositories` and `tags` are not case-sensitive), but are stored in mixed cases ("Test", "test"; "demo",
+     * "DemO"): lowercased, a study counts once per value, as the database's facets count it. Catalog_facet_labels
+     * shows them in the database's form.
+     */
+    private function add_facet_fields(array &$doc, array $topics, array $databases)
+    {
+        $lower = function ($values) {
+            $out = array();
+            foreach ((array) $values as $value) {
+                $value = mb_strtolower(trim((string) $value), 'UTF-8');
+                if ($value !== '') {
+                    $out[$value] = true;
+                }
+            }
+            return array_keys($out);
+        };
+        $doc['repo_ids'] = $lower($doc['repositories'] ?? array());
+        $doc['tags_str'] = $lower($doc['tags'] ?? array());
+        $doc['topics'] = array_values(array_unique(array_map('intval', $topics)));
+        $doc['ts_databases'] = array_values(array_unique(array_map('strval', $databases)));
+    }
+
+    /** @return array<int, int[]> survey_topics.tid by study */
+    private function batch_load_survey_topics(array $survey_ids)
+    {
+        if (empty($survey_ids)) {
+            return array();
+        }
+        $this->ci->db->select('sid, tid');
+        $this->ci->db->where_in('sid', array_map('intval', $survey_ids));
+        $out = array();
+        foreach ($this->ci->db->get('survey_topics')->result_array() as $row) {
+            $out[(int) $row['sid']][] = (int) $row['tid'];
+        }
+        return $out;
+    }
+
+    /** @return array<int, string[]> the timeseries databases a series belongs to (timeseries_db_links.db_idno) */
+    private function batch_load_survey_databases(array $survey_ids)
+    {
+        if (empty($survey_ids) || !$this->ci->db->table_exists('timeseries_db_links')) {
+            return array();
+        }
+        $this->ci->db->select('series_id, db_idno');
+        $this->ci->db->where_in('series_id', array_map('intval', $survey_ids));
+        $out = array();
+        foreach ($this->ci->db->get('timeseries_db_links')->result_array() as $row) {
+            $out[(int) $row['series_id']][] = (string) $row['db_idno'];
+        }
+        return $out;
+    }
+
+    /**
      * Batch load tags for multiple surveys
      * @param array $survey_ids Array of survey IDs
      * @return array Tags indexed by survey ID
@@ -1998,12 +2226,12 @@ class Solr_manager {
 
             // Add title_sort for sorting (string field with docValues)
             if (isset($row['title'])) {
-                $row['title_sort'] = $row['title'];
+                $row['title_sort'] = self::sort_value($row['title']);
             }
 
             // Add nation_sort for sorting (string field with docValues)
             if (isset($row['nation'])) {
-                $row['nation_sort'] = $row['nation'];
+                $row['nation_sort'] = self::sort_value($row['nation']);
             }
 
             //row survey id
@@ -2511,12 +2739,12 @@ class Solr_manager {
             
             // Add title_sort for sorting (string field with docValues)
             if (isset($survey_data['title'])) {
-                $survey_data['title_sort'] = $survey_data['title'];
+                $survey_data['title_sort'] = self::sort_value($survey_data['title']);
             }
             
             // Add nation_sort for sorting (string field with docValues)
             if (isset($survey_data['nation'])) {
-                $survey_data['nation_sort'] = $survey_data['nation'];
+                $survey_data['nation_sort'] = self::sort_value($survey_data['nation']);
             }
             
             $result[$survey_id] = $survey_data;

@@ -76,3 +76,21 @@ class Nada_ai_unavailable_exception extends Semantic_search_api_exception
 class Search_cursor_exception extends InvalidArgumentException
 {
 }
+
+/**
+ * A page asked by number past the first max_offset results of a search that pages further by cursor (Solr): the caller
+ * answers page_out_of_range (catalog_search_paging_error()), and the client continues with next_cursor.
+ */
+class Search_page_out_of_range_exception extends InvalidArgumentException
+{
+	/** @var int */
+	public $max_offset;
+
+	public function __construct($max_offset)
+	{
+		$this->max_offset = (int) $max_offset;
+		parent::__construct(
+			'Pages past the first ' . $this->max_offset . ' results are reached with next_cursor, not by page number.'
+		);
+	}
+}

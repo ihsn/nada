@@ -16,7 +16,13 @@ if (! class_exists('Catalog_filter_guard', false)) {
 	require_once dirname(__FILE__) . '/Catalog_filter_guard.php';
 }
 
+if (! class_exists('Catalog_db_paging', false)) {
+	require_once dirname(__FILE__) . '/Catalog_db_paging.php';
+}
+
 class Catalog_search_sqlsrv{
+
+	use Catalog_db_paging_driver;
 	
 	var $ci;
 
@@ -40,6 +46,7 @@ class Catalog_search_sqlsrv{
 	var $tags=array();
 	var $country_iso3='';
 	var $regions=array();
+	var $cursor='';//a next_cursor/prev_cursor of an earlier page of the same search (see Catalog_db_paging)
 
 	var $params;
 
@@ -281,26 +288,8 @@ class Catalog_search_sqlsrv{
         $sort_by = array_key_exists($this->sort_by, $this->sort_allowed_fields) ? $this->sort_allowed_fields[$this->sort_by] : 'surveys.nation';
         $sort_order = in_array($this->sort_order, $this->sort_allowed_order) ? $this->sort_order : 'ASC';
 
-        //set sort
-        $sort_options[0] = $sort_options[0] = array('sort_by' => $sort_by, 'sort_order' => $sort_order);
-
-        //equal relevance scores are common; break the tie so that every page of a result is stable
-        if ($sort_by == 'k.rank') {
-            $sort_options[1] = array('sort_by' => 'surveys.id', 'sort_order' => 'asc');
-        }
-
-        //multi-column sort
-        if ($sort_by == 'surveys.nation') {
-            $sort_options[1] = array('sort_by' => 'surveys.year_start', 'sort_order' => 'desc');
-            $sort_options[2] = array('sort_by' => 'surveys.title', 'sort_order' => 'asc');
-        } elseif ($sort_by == 'surveys.title') {
-            $sort_options[1] = array('sort_by' => 'surveys.year_start', 'sort_order' => 'desc');
-            $sort_options[2] = array('sort_by' => 'surveys.nation', 'sort_order' => 'asc');
-        }
-        if ($sort_by == 'surveys.year_start') {
-            $sort_options[1] = array('sort_by' => 'surveys.nation', 'sort_order' => 'asc');
-            $sort_options[2] = array('sort_by' => 'surveys.title', 'sort_order' => 'asc');
-        }
+        $paging = $this->study_paging($sort_by, $sort_order, $limit);
+        $paging->begin($this->cursor, $offset);
 
 		//array of all options
 		$where_list=array($sid,$study,$variable,$topics,$countries,$years,$repository,$dtype,$collections,$created,$tags,$data_class,$countries_iso3,$regions,$type,$database,$excluded);
@@ -341,6 +330,11 @@ class Catalog_search_sqlsrv{
 			$study_fields.=', k.rank';
 		}
 
+		//the sort keys, read to start the next or previous page from
+		if ($paging->select_sql()!=='') {
+			$study_fields.=', '.$paging->select_sql();
+		}
+
 		//study search
 		$this->ci->db->select(" $study_fields ",FALSE);
 		$this->ci->db->from('surveys');
@@ -355,13 +349,7 @@ class Catalog_search_sqlsrv{
 			$this->ci->db->join('survey_repos','surveys.id=survey_repos.sid','left');
 		}
 
-		//multi-sort
-		foreach($sort_options as $sort)
-		{
-			$this->ci->db->order_by($sort['sort_by'],$sort['sort_order']);
-		}
-
-		$this->ci->db->limit($limit,$offset);
+		$this->apply_paging($paging, $limit, $offset);
 
 		if ($where!='')
 		{
@@ -382,24 +370,30 @@ class Catalog_search_sqlsrv{
 		}
 
 		//get total search result count		
-		$this->search_found_rows=$this->_search_count();
+		$this->search_found_rows=(int) $this->cached_count('study_found', $this->count_parts(), function () {
+			return $this->_search_count();
+		});
         $output=$this->ci->db->get_compiled_select($table = 'surveys', $reset = TRUE);
 
 		//get total surveys in db
         $this->total_surveys=$this->get_total_surveys_count($repository);
+
+		list($this->search_result, $paging_fields)=$paging->finish($this->search_result, $this->search_found_rows);
 
 		//combine into one array
 		$result['rows']=$this->search_result;
 		$result['found']=$this->search_found_rows;
 		$result['total']=$this->total_surveys;
 		$result['limit']=$limit;
-		$result['offset']=$offset;
+		$result['offset']=$paging->offset();
 
 		if ($limit<=100){
 			$result['citations']=$this->get_survey_citation();
 		}
 
-		$result['search_counts_by_type']=$this->search_counts_by_type();
+		$result['search_counts_by_type']=$this->cached_count('counts_by_type', $this->count_parts(), function () {
+			return $this->search_counts_by_type();
+		});
 		
 		if ($result['found']>0){
 				//attach variable match counts to each study card
@@ -420,7 +414,46 @@ class Catalog_search_sqlsrv{
 				$result['rows']=$this->search_result;
 		}
 
-		return $result;
+		return $result + $paging_fields;
+	}
+
+	/**
+	 * The paging of a study search: its sort as seek keys, the id last (equal values page in a stable order).
+	 * Relevance (k.rank) has no cursor: its pages stop at max_offset.
+	 *
+	 * @param string $sort_by    a column of $sort_allowed_fields
+	 * @param string $sort_order ASC|DESC
+	 */
+	protected function study_paging($sort_by, $sort_order, $limit)
+	{
+		$dir=strtolower($sort_order)==='desc' ? 'desc' : 'asc';
+		$str=function($col, $d) { return array('expr'=>"COALESCE($col, '')", 'dir'=>$d, 'type'=>'str'); };
+		$int=function($col, $d) { return array('expr'=>"COALESCE($col, 0)", 'dir'=>$d, 'type'=>'int'); };
+
+		switch ($sort_by) {
+			case 'surveys.nation':
+				$keys=array($str('surveys.nation', $dir), $int('surveys.year_start', 'desc'), $str('surveys.title', 'asc'));
+				break;
+			case 'surveys.title':
+				$keys=array($str('surveys.title', $dir), $int('surveys.year_start', 'desc'), $str('surveys.nation', 'asc'));
+				break;
+			case 'surveys.year_start':
+				$keys=array($int('surveys.year_start', $dir), $str('surveys.nation', 'asc'), $str('surveys.title', 'asc'));
+				break;
+			case 'repositories.repositoryid':
+				$keys=array($str('repositories.repositoryid', $dir));
+				break;
+			case 'surveys.total_views':
+			case 'surveys.created':
+			case 'surveys.changed':
+				$keys=array($int($sort_by, $dir));
+				break;
+			default: // k.rank
+				$keys=array(array('expr'=>'k.rank', 'dir'=>$dir, 'type'=>'int'));
+		}
+		$keys[]=array('expr'=>'surveys.id', 'dir'=>'asc', 'type'=>'int');
+
+		return $this->db_paging('studies', $keys, $limit, $sort_by!=='k.rank');
 	}
 
 
@@ -546,6 +579,14 @@ class Catalog_search_sqlsrv{
 
     //get total published surveys in the catalog or repository
     function get_total_surveys_count($repository=NULL)
+    {
+        return (int) $this->cached_count('study_total', array((string) $repository, (string) $this->repo), function () use ($repository) {
+            return $this->count_published_in($repository);
+        }, true);
+    }
+
+    /** Published surveys in the catalog, or in the repository $this->repo when $repository (its clause) is set. */
+    protected function count_published_in($repository)
     {
         $this->ci->db->flush_cache();
         //get total surveys in db
@@ -1105,11 +1146,8 @@ class Catalog_search_sqlsrv{
 		$sort_by=in_array($this->sort_by,$sortable_fields) ? $this->sort_by : 'title';
 		$sort_order=in_array($this->sort_order,$this->sort_allowed_order) ? $this->sort_order : 'ASC';
 
-		if ($sort_by=='title'){
-			$sort_by="surveys.title";
-		} elseif ($sort_by=='nation'){
-			$sort_by="surveys.nation";
-		}
+		$paging=$this->variable_paging($sort_by, $sort_order, $limit);
+		$paging->begin($this->cursor, $offset);
 
 		$variable=$this->_build_variable_query();
 		$countries=$this->_build_countries_query();
@@ -1118,8 +1156,9 @@ class Catalog_search_sqlsrv{
 		$dtype=$this->_build_dtype_query();
 		$repository = $this->_build_repository_query();
 		$type=$this->_build_dataset_type_query();
+		$tags=$this->_build_tags_query(); // the variables of the studies with the tags
 
-		$where_list=array('surveys.published=1', $variable, $countries, $years, $collections, $repository, $dtype, $type);
+		$where_list=array('surveys.published=1', $variable, $countries, $years, $collections, $repository, $dtype, $type, $tags);
 
 		// custom facets filter the variables by their study
 		$where_list=array_merge($where_list, $this->_build_user_facet_queries());
@@ -1133,31 +1172,60 @@ class Catalog_search_sqlsrv{
 			$where .= ($where==='' ? '' : "\r\n AND ") . $stmt;
 		}
 		
-		$this->ci->db->limit($limit, $offset);		
-		$this->ci->db->select("v.uid,v.name,v.labl,v.vid, v.qstn, surveys.title as title,surveys.nation as nation, v.sid, surveys.idno",FALSE);
+		$this->ci->db->select("v.uid,v.name,v.labl,v.vid, v.qstn, surveys.title as title,surveys.nation as nation, v.sid, surveys.idno".($paging->select_sql()!=='' ? ', '.$paging->select_sql() : ''),FALSE);
 		$this->ci->db->join('surveys', 'v.sid = surveys.id','inner');	
 		$this->ci->db->join('forms f','surveys.formid=f.formid','left');
 		$this->ci->db->join('repositories','surveys.repositoryid=repositories.repositoryid','left');
-		$this->ci->db->order_by($sort_by, $sort_order);
-		$this->ci->db->where($where, NULL, FALSE);
+		$this->apply_paging($paging, $limit, $offset);
 
+		$this->ci->db->where($where, NULL, FALSE);
 		if ($repository!=''){
 			$this->ci->db->join('survey_repos','surveys.id=survey_repos.sid','left');
 		}
 
         //get result set
 		$result=$this->ci->db->get("variables as v")->result_array();
-        
-		$found_rows=$this->vsearch_count();
+
+		//total match count: capped (catalog_db_count_cap), and with no filter and no keyword the catalog total
+		if ($where==='surveys.published=1') {
+			$found_rows=(int) $this->get_total_variable_count();
+			$found_capped=false;
+		} else {
+			list($found_rows, $found_capped)=$this->cached_count('variable_found', $this->count_parts(), function () use ($where, $repository) {
+				return $this->vsearch_count_capped($where, $repository);
+			});
+		}
+
+		list($result, $paging_fields)=$paging->finish($result, $found_rows, $found_capped);
 
 		$tmp['found']=$found_rows;
 		$tmp['total']=$this->get_total_variable_count();
 		$tmp['limit']=$limit;
-		$tmp['offset']=$offset;
+		$tmp['offset']=$paging->offset();
 		$tmp['rows']=$result;
-		return $tmp;
+		return $tmp + $paging_fields;
 	}
 
+
+	/**
+	 * The vsearch() match count, up to catalog_db_count_cap.
+	 *
+	 * @return array{0: int, 1: bool} [count, whether it stopped at the cap]
+	 */
+	protected function vsearch_count_capped($where, $repository)
+	{
+		$this->ci->db->select('1 AS one', FALSE);
+		$this->ci->db->from('variables as v');
+		$this->ci->db->join('surveys', 'v.sid = surveys.id', 'inner');
+		$this->ci->db->join('forms f', 'surveys.formid=f.formid', 'left');
+		$this->ci->db->join('repositories', 'surveys.repositoryid=repositories.repositoryid', 'left');
+		if ($repository != '') {
+			$this->ci->db->join('survey_repos', 'surveys.id=survey_repos.sid', 'left');
+		}
+		$this->ci->db->where($where, NULL, FALSE);
+
+		return $this->capped_count($this->ci->db->get_compiled_select());
+	}
 
 	function vsearch_count()
 	{
@@ -1168,8 +1236,9 @@ class Catalog_search_sqlsrv{
 		$dtype=$this->_build_dtype_query();
 		$repository = $this->_build_repository_query();
 		$type=$this->_build_dataset_type_query();
+		$tags=$this->_build_tags_query(); // the variables of the studies with the tags
 
-		$where_list=array('surveys.published=1', $variable, $countries, $years, $collections, $repository, $dtype, $type);
+		$where_list=array('surveys.published=1', $variable, $countries, $years, $collections, $repository, $dtype, $type, $tags);
 
 		// custom facets filter the variables by their study
 		$where_list=array_merge($where_list, $this->_build_user_facet_queries());
@@ -1198,10 +1267,13 @@ class Catalog_search_sqlsrv{
 		return $result['rowsfound'];
 	}
 
+	/** Published variables in the catalog (cached for catalog_db_totals_cache_seconds). */
     function get_total_variable_count()
     {
-        $result=$this->ci->db->query('select count(*) as total from variables where sid in (select id from surveys where published=1)')->row_array();
-        return $result['total'];
+        return (int) $this->cached_count('variable_total', array(), function () {
+            $result=$this->ci->db->query('select count(*) as total from variables where sid in (select id from surveys where published=1)')->row_array();
+            return (int) $result['total'];
+        }, true);
     }
 
 	//search for variables for a single survey
@@ -1240,6 +1312,7 @@ class Catalog_search_sqlsrv{
 		$this->ci->db->limit($limit, $offset);
 		$this->ci->db->select("v.uid,v.name,v.labl,v.vid,v.qstn,v.fid");
 		$this->ci->db->order_by($sort_by, $sort_order);
+		$this->ci->db->order_by('v.uid', 'ASC'); // equal names or labels page in a stable order
 		$this->ci->db->where($where, NULL, FALSE);
 		$this->ci->db->where('v.sid', $surveyid);
 

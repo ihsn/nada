@@ -183,6 +183,13 @@ function catalog_search_paging_error(Exception $e)
 	if ($e instanceof Search_cursor_exception) {
 		return array('error_code' => 'cursor_invalid', 'message' => $e->getMessage());
 	}
+	if ($e instanceof Search_page_out_of_range_exception) {
+		return array(
+			'error_code' => 'page_out_of_range',
+			'message'    => $e->getMessage(),
+			'max_offset' => $e->max_offset,
+		);
+	}
 	if (!($e instanceof Semantic_search_api_exception)) {
 		return null;
 	}

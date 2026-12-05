@@ -447,6 +447,9 @@ class Catalog extends MY_REST_Controller
 				if (!empty($result['semantic_fallback'])) {
 					$response['semantic_fallback'] = $result['semantic_fallback'];
 				}
+				if (!empty($result['search_fallback'])) {
+					$response['search_fallback'] = $result['search_fallback'];
+				}
 			}
 			else{
 				$response=array(
@@ -1068,6 +1071,13 @@ class Catalog extends MY_REST_Controller
 			'sort_order'        => $vso,
 			'cursor'            => trim((string) xss_clean($this->input->get('cursor'))),
 		);
+
+		// served by the engine the resolver names for variables, as the catalog's variable view
+		// (Catalog_browse_service)
+		$this->load->library('search_engine_resolver');
+		if ($this->search_engine_resolver->provider_for(Search_engine_resolver::VARIABLES) === Search_engine_resolver::DATABASE) {
+			$params['search_engine'] = 'database';
+		}
 
 		try{
 			$this->load->helper('catalog');

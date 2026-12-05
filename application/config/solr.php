@@ -5,14 +5,57 @@
  * Configuration for Solr search integration and schema management
  */
 
-// Connection settings
-$config['solr_host'] = "localhost";
-$config['solr_port'] = "8983";
-$config['solr_collection'] = "nada";
+// Connection settings. NADA_SOLR_HOST, NADA_SOLR_PORT and NADA_SOLR_CORE override them (a Docker Solr, a test core).
+$config['solr_host'] = getenv('NADA_SOLR_HOST') ?: "localhost";
+$config['solr_port'] = getenv('NADA_SOLR_PORT') ?: "8983";
+$config['solr_collection'] = getenv('NADA_SOLR_CORE') ?: "nada";
 
 // Timeout settings (in seconds)
-$config['solr_timeout'] = 300; // 5 minutes for large variable batches
+$config['solr_timeout'] = 300; // indexing: 5 minutes for large variable batches (CLI, admin batch import)
 $config['solr_connect_timeout'] = 10; // 10 seconds connection timeout
+// Index updates made inside a web request (publish, edit a study): seconds per Solr request. A failed one is recorded
+// as failed in the index queue (search_index_queue) instead of holding the request for solr_timeout.
+$config['solr_inline_timeout'] = 60;
+// Catalog searches: a stuck Solr must not hold web requests (and the IIS FastCGI queue) for minutes.
+$config['solr_search_timeout'] = 10;
+
+// When Solr cannot be reached, times out or answers 404/5xx, the catalog search is served by the database search
+// ('database'; result field search_fallback, database facets in the sidebar), or the error is shown ('error').
+// After a failure the database serves for solr_outage_retry_seconds without trying Solr (no wait on a down Solr).
+// Database paging limits: config/catalog_search.php.
+$config['solr_on_outage'] = 'database';
+$config['solr_outage_retry_seconds'] = 30;
+
+// Tags and custom facets filter a variable search through the studies they match (two steps, no join): the study
+// id lists are cached for this many seconds, so a change to a study's tags or facet values shows in the variable
+// search after up to this long.
+$config['solr_study_filter_cache_seconds'] = 300;
+
+// Index changes become visible within this many milliseconds (Solr commitWithin). NADA sends no explicit commits
+// from web requests: each one opens a new searcher, and many in a row (bulk publish, imports) exhaust Solr's heap.
+$config['solr_commit_within_ms'] = 10000;
+
+// Paging. Pages are reached by number for the first solr_max_offset results; past them a browse (no keyword) continues
+// by cursor (next_cursor/prev_cursor, Solr cursorMark), and a keyword search stops (refine the search). Solr sorts and
+// holds start+rows results for every page, so unbounded offsets let crawlers exhaust its heap.
+$config['solr_max_offset'] = 1000;
+// Previous-page marks a cursor carries. Past them, "previous" goes back to the first page reached by cursor.
+$config['solr_cursor_history'] = 20;
+
+// Keyword limits: characters (longer input is cut) and terms (extra terms are dropped). Each term becomes one clause
+// per query field, and Solr refuses a query of more than maxBooleanClauses (1024 by default) clauses.
+$config['solr_keywords_max_length'] = 300;
+$config['solr_keywords_max_terms'] = 24;
+
+// Most values one filter (countries, tags, ...) may carry; extra values are dropped.
+$config['solr_filter_max_values'] = 200;
+
+// Sidebar facet counts from Solr for each search (facet_mode dynamic), like nada-ai's. Needs the facet fields below
+// (repo_ids, tags_str, topics, ts_databases) in the schema and the studies re-indexed: until then the search falls back
+// to the database facets and logs why.
+$config['solr_dynamic_facets'] = true;
+// Most values counted per facet (nada-ai: studies_facet_size).
+$config['solr_facet_size'] = 500;
 
 // Debug mode
 $config['solr_debug'] = false;
@@ -45,7 +88,9 @@ $config['solr_edismax_variable_options'] = array(
 // Variable indexing configuration
 $config['solr_variable_include_survey_metadata'] = true;
 
-// Survey metadata fields to embed in variable documents
+// Survey metadata fields to embed in variable documents: the small fields variable search filters, sorts and matches
+// on. The study's abstract, methodology, keywords and authoring entity are not copied: variable search does not search
+// them, and copying them to every variable made the index many times larger.
 $config['solr_survey_metadata_fields'] = array(
     'title',
     'nation',
@@ -56,10 +101,6 @@ $config['solr_survey_metadata_fields'] = array(
     'repositories',
     'countries',
     'regions',
-    'methodology',
-    'keywords',
-    'abstract',
-    'authoring_entity',
     'formid'
 );
 
@@ -127,6 +168,23 @@ $config['solr_schema_fields'] = array(
             'indexed' => true,
             'stored' => true,
             'multiValued' => false
+        ),
+        // Sortable name and label for the variable view (lowercased, first 200 characters; string with docValues)
+        array(
+            'name' => 'var_name_sort',
+            'type' => 'string',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => false,
+            'docValues' => true
+        ),
+        array(
+            'name' => 'var_label_sort',
+            'type' => 'string',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => false,
+            'docValues' => true
         )
     ),
     
@@ -399,6 +457,42 @@ $config['solr_schema_fields'] = array(
             'indexed' => true,
             'stored' => false,
             'multiValued' => false
+        ),
+        // Facet fields (dynamic sidebar counts). Exact values with docValues: `repositories` and `tags` are text
+        // fields, tokenized or lowercased for filtering, so their values cannot be counted as the sidebar shows them.
+        array(
+            'name' => 'repo_ids',
+            'type' => 'string',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => true,
+            'docValues' => true
+        ),
+        array(
+            'name' => 'tags_str',
+            'type' => 'string',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => true,
+            'docValues' => true
+        ),
+        // survey_topics.tid (topic filter)
+        array(
+            'name' => 'topics',
+            'type' => 'pint',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => true,
+            'docValues' => true
+        ),
+        // timeseries_db_links.db_idno (timeseries database filter)
+        array(
+            'name' => 'ts_databases',
+            'type' => 'string',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => true,
+            'docValues' => true
         )
     ),
 
@@ -598,6 +692,14 @@ $config['solr_xml_schema_reference'] = <<<'XML'
 <field name="thumbnail" type="string" indexed="false" stored="true" multiValued="false"/>
 <field name="link_da" type="string" indexed="true" stored="true" multiValued="false"/>
 <field name="var_keywords" type="text_en" indexed="true" stored="false" multiValued="false"/>
+<field name="data_class_id" type="pint" indexed="true" stored="true" multiValued="false" docValues="true"/>
+<field name="tags" type="lowercase" indexed="true" stored="true" multiValued="true"/>
+
+<!-- Facet fields (dynamic sidebar counts) -->
+<field name="repo_ids" type="string" indexed="true" stored="false" multiValued="true" docValues="true"/>
+<field name="tags_str" type="string" indexed="true" stored="false" multiValued="true" docValues="true"/>
+<field name="topics" type="pint" indexed="true" stored="false" multiValued="true" docValues="true"/>
+<field name="ts_databases" type="string" indexed="true" stored="false" multiValued="true" docValues="true"/>
 
 <!-- Additional fields for citations and other document types -->
 <field name="abstract" type="text_en" indexed="true" stored="true" multiValued="false"/>

@@ -1,6 +1,9 @@
 <?php
 class Catalog extends MY_Controller {
 
+	/** @var bool the requested page or cursor could not be served (see _search()): index() answers 404 */
+	private $paging_not_found = false;
+
 		//active repository object
 		var $active_repo=NULL;
 
@@ -362,6 +365,11 @@ class Catalog extends MY_Controller {
 			$view_data['surveys'] = $output['surveys'];
 			$output['search_output']=$this->load->view($dataset_view, $view_data,true);
 		}
+		$output['search_output']=$this->_paging_notice_html($output).$output['search_output'];
+		if ($this->paging_not_found) {
+			// as the Vue catalog: a crawler or scraper sees it hit the limit; a person sees the results and the notice
+			$this->output->set_status_header(404);
+		}
 		
 
 		$filters_html=$this->load_facets_html();
@@ -419,13 +427,24 @@ class Catalog extends MY_Controller {
 
 		$output['facets']=$this->facets;
 		$output['tab_type']=$this->active_tab;
-		
+
+		// the page script loads this by ajax: 200 with the notice (jQuery drops a 404's body)
+		echo $this->_paging_notice_html($output);
 		if ($output['search_type']=='variable'){
 			return $this->load->view('search/variables', $output);
 		}
 		else{
 			return $this->load->view($dataset_view, $output);
 		}
+	}
+
+	/** The notice of a page past the numbered pages or an invalid cursor (see _search()), or ''. */
+	private function _paging_notice_html(array $output)
+	{
+		if (empty($output['paging_notice'])) {
+			return '';
+		}
+		return '<div class="alert alert-info catalog-paging-notice" role="status">' . html_escape($output['paging_notice']) . '</div>';
 	}
 
 
@@ -439,12 +458,39 @@ class Catalog extends MY_Controller {
 			xss_clean((string) $this->input->get('tab_type'))
 		);
 
+		$notice = '';
 		try {
 			$data = $this->catalog_browse_service->run_search(true);
-		} catch (RuntimeException $e) {
-			show_error($e->getMessage());
-			return array();
+		} catch (Exception $e) {
+			// a page number past what the search pages by number, or a cursor of another search (an old link, a
+			// crawler): the last numbered page, or the first page, of the same search, with a notice
+			$paging = catalog_search_paging_error($e);
+			if ($paging === null) {
+				if ($e instanceof RuntimeException) {
+					show_error($e->getMessage());
+					return array();
+				}
+				throw $e;
+			}
+			$this->paging_not_found = true;
+			unset($_GET['cursor']);
+			if ($paging['error_code'] === 'page_out_of_range' && !empty($paging['max_offset'])) {
+				$limit = max(1, (int) $this->catalog_browse_service->get_page_size());
+				$_GET['page'] = max(1, (int) floor($paging['max_offset'] / $limit));
+				$notice = sprintf(t('catalog_paging_past_limit'), number_format((int) $paging['max_offset']));
+			} else {
+				$_GET['page'] = 1;
+				$notice = t('catalog_paging_cursor_invalid');
+			}
+			unset($this->catalog_search); // CI loads a library once: search again with the new page
+			try {
+				$data = $this->catalog_browse_service->run_search(true);
+			} catch (RuntimeException $e) {
+				show_error($e->getMessage());
+				return array();
+			}
 		}
+		$data['paging_notice'] = $notice;
 
 		$this->facets = $this->catalog_browse_service->facets;
 		$this->enabled_filters = $this->catalog_browse_service->enabled_filters;

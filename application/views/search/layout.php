@@ -17,6 +17,8 @@
     <?php //if($search_options->page>1):?>
     <input type="hidden" name="page" id="page" value="<?php echo form_prep($search_options->page);?>"/>
     <?php //endif;?>
+    <?php // a next_cursor/prev_cursor of the result: pages past the search's max_offset (set by the pager links) ?>
+    <input type="hidden" name="cursor" id="cursor" value="<?php echo form_prep((string) $this->input->get('cursor'));?>"/>
     <input type="hidden" name="view" id="view" value="<?php echo form_prep($search_options->view);?>"/>
     <input type="hidden" name="image_view" id="image_view" value="<?php echo form_prep($search_options->image_view);?>"/>
 
@@ -474,6 +476,7 @@ $(document).ready(function() {
 
     function reset_page(){
         $("#page").val(1);        
+        $("#cursor").val("");
     }    
 
     //submit search form — set relevance when keywords are present
@@ -572,9 +575,12 @@ $(document).ready(function() {
     }
 
 
-    //call this for search
-    function change_state(){
+    //call this for search; a cursor only stays for a pager link (keep_cursor), any other change starts a new search
+    function change_state(keep_cursor){
         console.log("change_state called");
+        if (keep_cursor!==true){
+            $("#cursor").val("");
+        }
         let search_state=serialize_form(); //don't include empty elements
         let page_state_data={
                 'search_options': $("#catalog-search-form").serializeArray(),
@@ -612,8 +618,12 @@ $(document).ready(function() {
 
     //pagination link
     $(document.body).on("click",".pagination .page-link", function(){        
+        if (!$(this).attr("data-page")){
+            return false; //not a link (the current page past the numbered ones)
+        }
         $( "#page" ).val($(this).attr("data-page"));
-        change_state();
+        $( "#cursor" ).val($(this).attr("data-cursor") || "");
+        change_state(true);
         return false;
     });
 
@@ -677,6 +687,9 @@ $(document).ready(function() {
             }
             else if(elements.prop("type")=='text' || elements.prop("tagName").toLowerCase()=='select'){
                 elements.prop("value",field.value);
+            }
+            else if(field.name=='page' || field.name=='cursor'){
+                elements.val(field.value);
             }
         });
 

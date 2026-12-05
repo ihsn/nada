@@ -15,6 +15,11 @@ if (! class_exists('Catalog_filter_guard', false)) {
     require_once APPPATH . 'libraries/Catalog_filter_guard.php';
 }
 
+// Search_cursor_exception, Search_page_out_of_range_exception
+if (! class_exists('Search_page_out_of_range_exception', false)) {
+    require_once APPPATH . 'libraries/Semantic_search_api_exception.php';
+}
+
 /**
  * Catalog search implementation for Apache Solr (Solarium client).
  *
@@ -45,6 +50,11 @@ class Catalog_search_solr
     var $country_iso3      = '';
     var $data_class        = array();
     var $tags              = array();
+    var $database          = array(); // timeseries database filter (db_idno values)
+    // a next_cursor/prev_cursor of an earlier page of the same search, in place of the offset (see begin_page())
+    var $cursor            = '';
+    // the sidebar facets to count: {keys: string[], user: string[]} (Catalog_facet_labels::request())
+    var $facet_request     = array();
     var $created           = '';
     var $debug             = false;
     var $params            = null;
@@ -122,9 +132,8 @@ class Catalog_search_solr
             $this->debug = true;
         }
 
-        if (count($params) > 0) {
-            $this->initialize($params);
-        }
+        // always: initialize() also creates the Solr client, which a search with no parameters needs too
+        $this->initialize($params);
 
         $this->params = $params;
     }
@@ -152,14 +161,142 @@ class Catalog_search_solr
                 ),
             ),
         );
-        $this->solr_client = new Solarium\Client(new Curl(), new EventDispatcher(), $config);
+        // a stuck Solr must not hold web requests for long (solr_search_timeout); Solarium's default is 5 seconds
+        $adapter = new Curl();
+        $timeout = (int) $this->ci->config->item('solr_search_timeout');
+        if ($timeout > 0) {
+            $adapter->setTimeout($timeout);
+        }
+        $this->solr_client = new Solarium\Client($adapter, new EventDispatcher(), $config);
+        // long filters (the unpublished studies of a variable search, many filter values) go by POST: a GET could
+        // pass the URL length IIS and Jetty accept
+        $this->solr_client->getPlugin('postbigrequest');
     }
 
     // -------------------------------------------------------------------------
     // Public search methods
     // -------------------------------------------------------------------------
 
+    // -------------------------------------------------------------------------
+    // Solr unavailable: the database search serves (config solr_on_outage)
+    // -------------------------------------------------------------------------
+    //
+    // A Solr that cannot be reached, times out (solr_search_timeout) or answers 404/5xx is an outage: the search is
+    // served by the database driver (MySQL or SQL Server) with the same parameters, the result carries
+    // search_fallback, and the sidebar shows the database facets (no facet_counts). For solr_outage_retry_seconds
+    // the next searches go to the database at once, without waiting on Solr again (a down Solr would otherwise cost
+    // every request its connect timeout). A 400 (a bad query or cursor) is not an outage: it is answered as before.
+    // A Solr cursor cannot be read by the database: the database serves its first page. The database's own cursors
+    // (pages past catalog_db_max_offset) page on while Solr stays down; once Solr is back they are cursor_invalid.
+
+    /** Cache key of the outage flag (per Solr core, see solr_outage()). */
+    const OUTAGE_KEY = 'solr_search_outage';
+
     function search($limit = 15, $offset = 0)
+    {
+        return $this->with_fallback(
+            function () use ($limit, $offset) { return $this->solr_search($limit, $offset); },
+            function ($db, $offset) use ($limit) { return $db->search($limit, $offset); },
+            $offset
+        );
+    }
+
+    function vsearch($limit = 15, $offset = 0)
+    {
+        return $this->with_fallback(
+            function () use ($limit, $offset) { return $this->solr_vsearch($limit, $offset); },
+            function ($db, $offset) use ($limit) { return $db->vsearch($limit, $offset); },
+            $offset
+        );
+    }
+
+    function v_quick_search($surveyid = null, $limit = 50, $offset = 0)
+    {
+        return $this->with_fallback(
+            function () use ($surveyid, $limit, $offset) { return $this->solr_v_quick_search($surveyid, $limit, $offset); },
+            function ($db, $offset) use ($surveyid, $limit) { return $db->v_quick_search($surveyid, $limit, $offset); },
+            $offset
+        );
+    }
+
+    /**
+     * Run the Solr search; on an outage (or while one is flagged) run the database search instead.
+     *
+     * @param callable $solr     the Solr search
+     * @param callable $database function ($driver, $offset): the same search on a database driver
+     */
+    private function with_fallback(callable $solr, callable $database, $offset)
+    {
+        if ($this->ci->config->item('solr_on_outage') === 'error') {
+            return $solr();
+        }
+        if ($this->solr_outage()) {
+            return $this->in_database($database, $offset);
+        }
+        try {
+            return $solr();
+        } catch (Solarium\Exception\HttpException $e) {
+            $status = (int) $e->getCode();
+            // 0: no answer (refused, timed out, DNS); 404: no such core; 5xx: Solr failing
+            if ($status !== 0 && $status !== 404 && $status < 500) {
+                throw $e;
+            }
+            $this->solr_outage($e);
+            return $this->in_database($database, $offset);
+        }
+    }
+
+    /**
+     * Whether a Solr outage is flagged; with $e, flag one (and log it) for solr_outage_retry_seconds.
+     */
+    private function solr_outage(?Exception $e = null)
+    {
+        $this->ci->load->driver('cache', array('adapter' => 'file'));
+        $cache = $this->ci->cache->file->is_supported() ? $this->ci->cache->file : null;
+        $key = self::OUTAGE_KEY . '_' . substr(md5(implode('|', array(
+            $this->ci->config->item('solr_host'),
+            $this->ci->config->item('solr_port'),
+            $this->ci->config->item('solr_collection'),
+        ))), 0, 12);
+
+        if ($e === null) {
+            return $cache !== null && $cache->get($key) !== false;
+        }
+        $ttl = (int) $this->ci->config->item('solr_outage_retry_seconds');
+        $ttl = $ttl > 0 ? $ttl : 30;
+        log_message('error', sprintf('Solr search failed (HTTP %d: %s); the catalog search uses the database for %d seconds.',
+            (int) $e->getCode(), $e->getMessage(), $ttl));
+        if ($cache !== null) {
+            $cache->save($key, 1, $ttl);
+        }
+        return true;
+    }
+
+    /** The search on the database driver, with the parameters this driver was given. */
+    private function in_database(callable $database, $offset)
+    {
+        if (!class_exists('Catalog_study_idno_lookup', false)) {
+            require_once APPPATH . 'libraries/Catalog_study_idno_lookup.php';
+        }
+        if (!class_exists('Catalog_db_paging', false)) {
+            require_once APPPATH . 'libraries/Catalog_db_paging.php';
+        }
+        $params = is_array($this->params) ? $this->params : array();
+        unset($params['search_engine']);
+        if (trim((string) ($params['cursor'] ?? '')) !== '' && !Catalog_db_paging::is_cursor($params['cursor'])) {
+            // a Solr cursor: the database cannot read it, it serves its first page
+            unset($params['cursor']);
+            $offset = 0;
+        }
+
+        $result = $database(Catalog_study_idno_lookup::create_driver($params), $offset);
+        if (is_array($result)) {
+            $result['search_fallback'] = 'The search index is unavailable, so these results come from the catalog database search.';
+        }
+        return $result;
+    }
+
+    private function solr_search($limit = 15, $offset = 0)
     {
         if (!class_exists('Catalog_study_idno_lookup', false)) {
             require_once APPPATH . 'libraries/Catalog_study_idno_lookup.php';
@@ -190,16 +327,18 @@ class Catalog_search_solr
             $query->setQuery($this->escape_keywords($this->study_keywords, $helper));
         }
 
-        // Filters
+        // Filters. A filter a sidebar facet counts carries that facet's tag, so the facet ignores its own selection
+        // (see facet_request()).
         $this->apply_filter($query, 'dataset_type', $this->_build_dataset_type_query(), 'tag_dataset_type');
-        $this->apply_filter($query, 'countries',    $this->_build_countries_query());
-        $this->apply_filter($query, 'countries_iso3', $this->_build_countries_iso3_query());
-        $this->apply_filter($query, 'regions',      $this->_build_regions_query());
+        $this->apply_filter($query, 'countries',    $this->_build_countries_query(), 'f_countries');
+        $this->apply_filter($query, 'countries_iso3', $this->_build_countries_iso3_query(), 'f_countries');
+        $this->apply_filter($query, 'regions',      $this->_build_regions_query(), 'f_regions');
         $this->apply_filter($query, 'topics',       $this->_build_topics_query());
-        $this->apply_filter($query, 'collections',  $this->_build_collections_query());
-        $this->apply_filter($query, 'dtype',        $this->_build_dtype_query());
-        $this->apply_filter($query, 'data_class',   $this->_build_data_class_query());
-        $this->apply_filter($query, 'tags',         $this->_build_tags_query());
+        $this->apply_filter($query, 'collections',  $this->_build_collections_query(), 'f_collections');
+        $this->apply_filter($query, 'dtype',        $this->_build_dtype_query(), 'f_form_ids');
+        $this->apply_filter($query, 'data_class',   $this->_build_data_class_query(), 'f_data_class_ids');
+        $this->apply_filter($query, 'tags',         $this->_build_tags_query(), 'f_tags');
+        $this->apply_filter($query, 'database',     $this->_build_database_query(), 'f_databases');
         $this->apply_filter($query, 'sid',          $this->_build_sid_query());
         $this->apply_filter($query, 'varcount',     $this->_build_varcount_query());
         $this->apply_filter($query, 'created',      $this->_build_created_query());
@@ -212,7 +351,7 @@ class Catalog_search_solr
         $years = $this->_build_years_query();
         if ($years) {
             foreach ($years as $k => $y) {
-                $query->createFilterQuery('years' . $k)->setQuery($y);
+                $query->createFilterQuery('years' . $k)->setQuery($y)->addTag('f_years');
             }
         }
 
@@ -221,16 +360,16 @@ class Catalog_search_solr
             if (array_key_exists($fc['name'], $this->params)) {
                 $fq = $this->_build_facet_query('fq_' . $fc['name'], $this->params[$fc['name']]);
                 if ($fq) {
-                    $query->createFilterQuery('fq_' . $fc['name'])->setQuery($fq);
+                    $query->createFilterQuery('fq_' . $fc['name'])->setQuery($fq)->addTag('f_u_' . $fc['name']);
                 }
             }
         }
 
         $edismax->setQueryFields($this->solr_options['qf']);
         $edismax->setMinimumMatch($this->solr_options['mm']);
+        $edismax->setUserFields(implode(' ', array_unique(array_values($this->allowed_search_fields))));
         $this->apply_sorting($query, $this->study_keywords);
 
-        $query->setStart($offset)->setRows($limit);
         $study_fields = array(
             'id:survey_uid', 'idno', 'doi',
             'type:dataset_type', 'title', 'subtitle', 'nation',
@@ -243,11 +382,19 @@ class Catalog_search_solr
         );
         $query->setFields($study_fields);
 
+        $page = $this->begin_page($query, $limit, $offset);
+
+        $facet_json = $this->facet_json();
+        if ($facet_json !== null) {
+            $query->addParam('json.facet', json_encode($facet_json));
+        }
+
         if ($this->debug) {
             $query->getDebug();
         }
 
-        $resultset = $this->solr_client->select($query);
+        $resultset = $this->select($query, $page, $facet_json !== null);
+        $data = $resultset->getData();
 
         // Dataset type facet counts
         $facet       = $resultset->getFacetSet()->getFacet('dataset_types');
@@ -261,17 +408,22 @@ class Catalog_search_solr
             $type_counts = $this->get_dataset_type_counts_from_solr();
         }
 
-        $docs = $this->normalize_docs($resultset->getData()['response']['docs'], $study_fields);
+        $docs = $this->normalize_docs($data['response']['docs'], $study_fields);
 
         $result = array(
             'found'                 => $resultset->getNumFound(),
             'total'                 => $this->solr_total_count(1),
             'limit'                 => $limit,
-            'offset'                => $offset,
+            'offset'                => $page['offset'],
             'rows'                  => $docs,
             'citations'             => $this->fetch_citation_counts($docs),
             'search_counts_by_type' => $type_counts,
         );
+        $result += $this->paging_fields($query, $resultset, $page, $limit);
+
+        if ($facet_json !== null && isset($data['facets']) && is_array($data['facets'])) {
+            $result['facet_counts'] = $this->facet_counts($data['facets'], $facet_json);
+        }
 
         if ($this->debug) {
             $req = $this->solr_client->createRequest($query);
@@ -297,20 +449,24 @@ class Catalog_search_solr
         return $result;
     }
 
-    function vsearch($limit = 15, $offset = 0)
+    private function solr_vsearch($limit = 15, $offset = 0)
     {
         $query   = $this->solr_client->createSelect();
         $helper  = $query->getHelper();
         $edismax = $query->getEDisMax();
 
+        // the study fields and the file name come from the database (fill_variable_rows())
         $query->setFields(array(
             'var_uid', 'vid', 'fid',
             'var_label', 'var_name', 'var_question',
-            'var_survey_id', 'title', 'nation', 'idno',
+            'var_survey_id',
         ));
 
         // Base filter: variables only
         $query->createFilterQuery('doctype')->setQuery('doctype:2');
+
+        // Variables of unpublished studies are not listed (their documents carry no published flag)
+        $this->apply_filter($query, 'published', $this->_build_unpublished_variables_query());
 
         // Keywords — use variable_keywords, not study_keywords
         if ($this->variable_keywords) {
@@ -328,45 +484,48 @@ class Catalog_search_solr
                   ->setQuery('repositories:' . $helper->escapeTerm((string)$this->repo));
         }
 
-        $years = $this->_build_years_query_for_variables();
+        // the study's data collection years (years, on the study documents), as the study search and the database
+        // search: in two steps, as tags
+        $years = $this->_build_years_query();
         if ($years) {
             foreach ($years as $k => $y) {
-                $query->createFilterQuery('years' . $k)->setQuery($y);
+                $this->apply_filter($query, 'years' . $k, $this->variables_of_studies($y));
             }
         }
 
-        // Custom facets: the facet terms are on the study documents (fq_<name>), so variables
-        // are matched through their study (var_survey_id -> survey_uid).
+        // Tags and custom facets are on the study documents only (tags, fq_<name>): the variables of the studies they
+        // match, in two steps, without a join (see variables_of_studies())
+        $tags = $this->_build_tags_query();
+        if ($tags) {
+            $this->apply_filter($query, 'tags', $this->variables_of_studies($tags));
+        }
         foreach ($this->user_facets as $fc) {
             if (array_key_exists($fc['name'], $this->params)) {
                 $fq = $this->_build_facet_query('fq_' . $fc['name'], $this->params[$fc['name']]);
-                if (!$fq) {
-                    continue;
+                if ($fq) {
+                    $this->apply_filter($query, 'fq_' . $fc['name'], $this->variables_of_studies($fq));
                 }
-                if ($fq !== Catalog_filter_guard::NO_MATCH_SOLR) {
-                    $fq = '{!join from=survey_uid to=var_survey_id}doctype:1 AND ' . $fq;
-                }
-                $query->createFilterQuery('fq_' . $fc['name'])->setQuery($fq);
             }
         }
 
         $edismax->setQueryFields($this->solr_variable_options['qf']);
         $edismax->setMinimumMatch($this->solr_variable_options['mm']);
+        $edismax->setUserFields(implode(' ', array_unique(array_values($this->allowed_variable_search_fields))));
 
-        $this->apply_sorting($query, $this->variable_keywords);
+        $this->apply_variable_sorting($query, $this->variable_keywords);
 
-        $query->setStart($offset)->setRows($limit);
-
-        $resultset = $this->solr_client->select($query);
-        $docs      = $this->map_variable_fields($resultset->getData()['response']['docs']);
+        $page      = $this->begin_page($query, $limit, $offset);
+        $resultset = $this->select($query, $page);
+        $docs      = $this->fill_variable_rows($this->map_variable_fields($resultset->getData()['response']['docs']));
 
         $result = array(
             'found'  => $resultset->getNumFound(),
             'total'  => $this->solr_total_count(2),
             'limit'  => $limit,
-            'offset' => $offset,
+            'offset' => $page['offset'],
             'rows'   => $docs,
         );
+        $result += $this->paging_fields($query, $resultset, $page, $limit);
 
         if ($this->debug) {
             $req = $this->solr_client->createRequest($query);
@@ -379,7 +538,214 @@ class Catalog_search_solr
         return $result;
     }
 
-    function v_quick_search($surveyid = null, $limit = 50, $offset = 0)
+    /**
+     * The variable view's sorts, as the database's (Catalog_search_mysql::vsearch()): name, labl, title, nation.
+     * No sort asked: relevance with keywords, the study order without. Equal values keep the variable order (var_uid),
+     * then the unique key (cursorMark needs it).
+     */
+    private function apply_variable_sorting($query, $keywords)
+    {
+        $fields = array(
+            'name'   => 'var_name_sort',
+            'labl'   => 'var_label_sort',
+            'title'  => 'title_sort',
+            'nation' => 'nation_sort',
+        );
+        $sort_by = strtolower(trim((string) $this->sort_by));
+        $dir     = strtolower((string) $this->sort_order) === 'desc' ? $query::SORT_DESC : $query::SORT_ASC;
+
+        // an index built before the name and label sort fields existed cannot sort on them
+        if (($sort_by === 'name' || $sort_by === 'labl') && !$this->variable_sort_fields_exist()) {
+            $sort_by = 'title';
+        }
+
+        if (isset($fields[$sort_by])) {
+            $query->addSort($fields[$sort_by], $dir);
+        } elseif (trim((string) $keywords) !== '') {
+            $query->addSort('score', $query::SORT_DESC);
+        } else {
+            $query->addSort('var_survey_id', $query::SORT_ASC);
+        }
+        $query->addSort('var_uid', $query::SORT_ASC);
+        $query->addSort('id', $query::SORT_ASC);
+    }
+
+    /** Whether the index has var_name_sort and var_label_sort. Checked once, then cached for an hour. */
+    private function variable_sort_fields_exist()
+    {
+        $this->ci->load->driver('cache', array('adapter' => 'file'));
+        $cache = $this->ci->cache->file->is_supported() ? $this->ci->cache->file : null;
+        $key = 'solr_variable_sort_' . substr(sha1(implode('|', array(
+            $this->ci->config->item('solr_host'),
+            $this->ci->config->item('solr_port'),
+            $this->ci->config->item('solr_collection'),
+        ))), 0, 24);
+        if ($cache !== null && ($cached = $cache->get($key)) !== false) {
+            return $cached === 'yes';
+        }
+
+        $probe = $this->solr_client->createSelect();
+        $probe->setQuery('doctype:2')->setRows(0);
+        $probe->addSort('var_name_sort', $probe::SORT_ASC)->addSort('var_label_sort', $probe::SORT_ASC);
+        try {
+            $this->solr_client->select($probe);
+            $exists = true;
+        } catch (Solarium\Exception\HttpException $e) {
+            if ($e->getCode() !== 400) {
+                throw $e;
+            }
+            $exists = false;
+            log_message('error', 'Solr: var_name_sort / var_label_sort are not in the schema; the variable view sorts by title instead. Update the schema and re-index the variables.');
+        }
+        if ($cache !== null) {
+            $cache->save($key, $exists ? 'yes' : 'no', 3600);
+        }
+        return $exists;
+    }
+
+    /**
+     * The variable rows as the database search returns them: Solr finds the variables, the database adds their study
+     * (title, idno, nation, years, authoring entity) and file name. Read for the page only, so they are current even
+     * when the copy on the variable documents is not.
+     */
+    private function fill_variable_rows(array $rows)
+    {
+        if (empty($rows)) {
+            return $rows;
+        }
+        $sids = array_values(array_unique(array_map('intval', array_column($rows, 'sid'))));
+
+        $this->ci->db->select('id, title, idno, nation, year_start, year_end, authoring_entity');
+        $this->ci->db->where_in('id', $sids);
+        $studies = array();
+        foreach ($this->ci->db->get('surveys')->result_array() as $study) {
+            $studies[(int) $study['id']] = $study;
+        }
+
+        $this->ci->db->select('sid, file_id, file_name');
+        $this->ci->db->where_in('sid', $sids);
+        $files = array();
+        foreach ($this->ci->db->get('data_files')->result_array() as $file) {
+            $files[(int) $file['sid'] . '|' . $file['file_id']] = $file['file_name'];
+        }
+
+        $out = array();
+        foreach ($rows as $row) {
+            $sid   = (int) $row['sid'];
+            $study = isset($studies[$sid]) ? $studies[$sid] : array();
+            $fid   = isset($row['fid']) ? (string) $row['fid'] : '';
+            $out[] = array(
+                'uid'              => isset($row['uid']) ? (int) $row['uid'] : null,
+                'name'             => isset($row['name']) ? $row['name'] : null,
+                'labl'             => isset($row['labl']) ? $row['labl'] : null,
+                'qstn'             => isset($row['qstn']) ? $row['qstn'] : null,
+                'vid'              => isset($row['vid']) ? $row['vid'] : null,
+                'fid'              => $fid,
+                'file_name'        => isset($files[$sid . '|' . $fid]) ? $files[$sid . '|' . $fid] : null,
+                'sid'              => $sid,
+                'title'            => isset($study['title']) ? $study['title'] : null,
+                'idno'             => isset($study['idno']) ? $study['idno'] : null,
+                'nation'           => isset($study['nation']) ? $study['nation'] : null,
+                'year_start'       => isset($study['year_start']) ? $study['year_start'] : null,
+                'year_end'         => isset($study['year_end']) ? $study['year_end'] : null,
+                'authoring_entity' => isset($study['authoring_entity']) ? $study['authoring_entity'] : null,
+            );
+        }
+        return $out;
+    }
+
+    // -------------------------------------------------------------------------
+    // Study filters on variables, in two steps (no join)
+    // -------------------------------------------------------------------------
+    //
+    // Tags and custom facets are on the study documents only. A variable search applies them in two steps: the
+    // published studies the filter matches (their survey_uid), then the variables of those studies
+    // ({!terms f=var_survey_id}). A {!join} did this in one step, but joins cost a lot under high traffic.
+    // The smaller side is sent: a filter matching more than half of the studies excludes the others instead
+    // (-{!terms ...}). The ids are sorted, so the same filter is the same string and Solr's filterCache keeps it;
+    // the id lists are cached in PHP for solr_study_filter_cache_seconds.
+
+    /**
+     * The variables of the published studies a study filter matches, as a filter on variable documents.
+     *
+     * @param string $study_fq a filter on study documents (tags:(...), fq_<name>:(...))
+     * @return string|false a filter on variable documents; false when every published study matches
+     */
+    private function variables_of_studies($study_fq)
+    {
+        if ($study_fq === Catalog_filter_guard::NO_MATCH_SOLR) {
+            return $study_fq;
+        }
+        $this->ci->load->driver('cache', array('adapter' => 'file'));
+        $cache = $this->ci->cache->file->is_supported() ? $this->ci->cache->file : null;
+        $key = 'solr_study_filter_' . substr(sha1(implode('|', array(
+            $this->ci->config->item('solr_host'),
+            $this->ci->config->item('solr_port'),
+            $this->ci->config->item('solr_collection'),
+            $study_fq,
+        ))), 0, 24);
+        if ($cache !== null) {
+            $cached = $cache->get($key);
+            if ($cached !== false) {
+                return $cached;
+            }
+        }
+
+        $matched = $this->count_studies($study_fq);
+        $total = $this->count_studies(null);
+        if ($matched === 0) {
+            $filter = Catalog_filter_guard::NO_MATCH_SOLR;
+        } elseif ($matched * 2 <= $total) {
+            $filter = '{!terms f=var_survey_id}' . implode(',', $this->study_ids($study_fq, $matched));
+        } elseif ($matched >= $total) {
+            $filter = false;
+        } else {
+            $filter = '-{!terms f=var_survey_id}' . implode(',', $this->study_ids('*:* -(' . $study_fq . ')', $total - $matched));
+        }
+
+        if ($cache !== null) {
+            $ttl = (int) $this->ci->config->item('solr_study_filter_cache_seconds');
+            $cache->save($key, $filter, $ttl > 0 ? $ttl : 300);
+        }
+        return $filter;
+    }
+
+    /** Published studies a filter matches (null: all of them). */
+    private function count_studies($study_fq)
+    {
+        $query = $this->solr_client->createSelect();
+        $query->setQuery('doctype:1');
+        $query->createFilterQuery('published')->setQuery('published:1');
+        if ($study_fq !== null) {
+            $query->createFilterQuery('study_filter')->setQuery($study_fq);
+        }
+        $query->setStart(0)->setRows(0);
+        return (int) $this->solr_client->select($query)->getNumFound();
+    }
+
+    /**
+     * The survey_uid of the published studies a filter matches, sorted.
+     *
+     * @param int $rows how many match (count_studies()): all are read in one request (studies are few)
+     * @return int[]
+     */
+    private function study_ids($study_fq, $rows)
+    {
+        $query = $this->solr_client->createSelect();
+        $query->setQuery('doctype:1');
+        $query->createFilterQuery('published')->setQuery('published:1');
+        $query->createFilterQuery('study_filter')->setQuery($study_fq);
+        $query->setFields(array('survey_uid'));
+        $query->setStart(0)->setRows(max(1, (int) $rows) + 100); // room for a study published since the count
+        $ids = array();
+        foreach ($this->solr_client->select($query)->getData()['response']['docs'] as $doc) {
+            $ids[] = (int) (is_array($doc['survey_uid']) ? reset($doc['survey_uid']) : $doc['survey_uid']);
+        }
+        sort($ids, SORT_NUMERIC);
+        return array_values(array_unique($ids));
+    }
+
+    private function solr_v_quick_search($surveyid = null, $limit = 50, $offset = 0)
     {
         $surveyid = (int)$surveyid;
         if ($surveyid <= 0) {
@@ -404,12 +770,12 @@ class Catalog_search_solr
 
         $edismax->setQueryFields($this->solr_variable_options['qf']);
         $edismax->setMinimumMatch($this->solr_variable_options['mm']);
+        $edismax->setUserFields(implode(' ', array_unique(array_values($this->allowed_variable_search_fields))));
 
-        $this->apply_sorting($query, $this->variable_keywords);
+        $this->apply_variable_sorting($query, $this->variable_keywords);
 
-        $query->setStart($offset)->setRows($limit);
-
-        $resultset = $this->solr_client->select($query);
+        $page      = $this->begin_page($query, $limit, $offset);
+        $resultset = $this->select($query, $page);
         $docs      = $this->map_variable_fields($resultset->getData()['response']['docs']);
 
         $this->ci->db->where('sid', $surveyid);
@@ -419,9 +785,10 @@ class Catalog_search_solr
             'found'  => $resultset->getNumFound(),
             'total'  => $total,
             'limit'  => $limit,
-            'offset' => $offset,
+            'offset' => $page['offset'],
             'rows'   => $docs,
         );
+        $result += $this->paging_fields($query, $resultset, $page, $limit);
 
         if ($this->debug) {
             $req = $this->solr_client->createRequest($query);
@@ -436,6 +803,361 @@ class Catalog_search_solr
     }
 
     // -------------------------------------------------------------------------
+    // Paging: numbered pages for the first solr_max_offset results, then cursors
+    // -------------------------------------------------------------------------
+    //
+    // Solr sorts and holds start+rows results for every page, so a page number past solr_max_offset is refused
+    // (Search_page_out_of_range_exception -> page_out_of_range) and the search continues with Solr's cursorMark, which
+    // costs the same at any depth. The result carries the same paging fields as nada-ai's (max_offset, next_cursor,
+    // prev_cursor, paging, found_is_lower_bound), which the catalog pager and the API already read.
+    //
+    // A cursor is NADA's token around Solr's mark: base64url JSON {v, f, m, o, h, b}
+    //   f  fingerprint of the search (query, filters, sort, page size): a cursor of another search is cursor_invalid
+    //   m  Solr cursorMark of the page; o its offset (for the page number)
+    //   h  marks of up to solr_cursor_history previous cursor pages ("previous" past them goes back to b)
+    //   b  [mark, offset] of the first page reached by cursor
+    // Tokens are not signed: an edited one can only start a page elsewhere in the same search, and Solr rejects a mark
+    // that does not fit the sort (cursor_invalid).
+
+    /** Most study ids the sid filter takes. */
+    const SID_MAX_IDS = 5000;
+
+    /** Most characters a cursor token may have. */
+    const CURSOR_MAX_LENGTH = 8192;
+
+    private function max_offset()
+    {
+        return max(0, (int) $this->ci->config->item('solr_max_offset'));
+    }
+
+    /**
+     * Set the query's window: the cursor's page, or the numbered page at $offset.
+     *
+     * @return array{offset: int, cursor: array|null, fingerprint: string}
+     * @throws Search_cursor_exception a cursor that is unreadable or of another search
+     * @throws Search_page_out_of_range_exception a page number past solr_max_offset
+     */
+    private function begin_page($query, $limit, $offset)
+    {
+        $limit       = max(1, (int) $limit);
+        $offset      = max(0, (int) $offset);
+        $fingerprint = $this->fingerprint($query, $limit);
+        $cursor      = trim((string) $this->cursor);
+        $max         = $this->max_offset();
+
+        if ($cursor !== '' && $max > 0) {
+            $state = $this->decode_cursor($cursor, $fingerprint);
+            $query->setStart(0)->setRows($limit)->setCursorMark($state['m']);
+            return array('offset' => $state['o'], 'cursor' => $state, 'fingerprint' => $fingerprint);
+        }
+
+        if ($max > 0 && $offset + $limit > $max) {
+            throw new Search_page_out_of_range_exception($max);
+        }
+
+        $query->setStart($offset)->setRows($limit);
+        return array('offset' => $offset, 'cursor' => null, 'fingerprint' => $fingerprint);
+    }
+
+    /**
+     * Run a select. A cursor Solr cannot read becomes cursor_invalid. When the facet counts fail (the facet fields are
+     * not in the schema yet), the search runs again without them and the sidebar keeps the database facets.
+     */
+    private function select($query, array $page, $with_facets = false)
+    {
+        try {
+            return $this->solr_client->select($query);
+        } catch (Solarium\Exception\HttpException $e) {
+            if ($e->getCode() !== 400) {
+                throw $e;
+            }
+            if ($page['cursor'] !== null && stripos($e->getMessage(), 'cursorMark') !== false) {
+                throw new Search_cursor_exception('The cursor does not belong to this search; start again from the first page.');
+            }
+            if (!$with_facets) {
+                throw $e;
+            }
+            log_message('error', 'Solr facet counts failed, the sidebar uses the database facets: ' . $e->getMessage());
+            $this->facets_unavailable(true);
+            $query->removeParam('json.facet');
+            return $this->solr_client->select($query);
+        }
+    }
+
+    /**
+     * The paging fields of a result.
+     *
+     * @return array{max_offset: int|null, next_cursor: string|null, prev_cursor: string|null, paging: string, found_is_lower_bound: bool}
+     */
+    private function paging_fields($query, $resultset, array $page, $limit)
+    {
+        $max    = $this->max_offset();
+        $out    = array(
+            'max_offset'           => $max > 0 ? $max : null,
+            'next_cursor'          => null,
+            'prev_cursor'          => null,
+            'paging'               => $page['cursor'] !== null ? 'cursor' : 'offset',
+            'found_is_lower_bound' => false,
+        );
+        if ($max <= 0) {
+            return $out;
+        }
+
+        $limit  = max(1, (int) $limit);
+        $offset = $page['offset'];
+        $found  = (int) $resultset->getNumFound();
+        $fp     = $page['fingerprint'];
+        $more   = $offset + $limit < $found;
+
+        if ($page['cursor'] !== null) {
+            $state = $page['cursor'];
+            $mark  = $resultset->getNextCursorMark();
+            if ($more && $mark !== null && $mark !== $state['m']) {
+                $history = $state['h'];
+                $history[] = $state['m'];
+                $out['next_cursor'] = $this->encode_cursor($fp, $mark, $offset + $limit, $history, $state['b']);
+            }
+            if (!empty($state['h'])) {
+                $history = $state['h'];
+                $prev = array_pop($history);
+                $out['prev_cursor'] = $this->encode_cursor($fp, $prev, max(0, $offset - $limit), $history, $state['b']);
+            } elseif ($state['b'][1] < $offset) {
+                // the history is used up: back to the first page reached by cursor (its page number shows where)
+                $out['prev_cursor'] = $this->encode_cursor($fp, $state['b'][0], $state['b'][1], array(), $state['b']);
+            }
+            return $out;
+        }
+
+        // the last numbered page: the next one is reached by cursor
+        if ($more && $offset + 2 * $limit > $max) {
+            $mark = $this->mark_after($query, $offset + $limit);
+            if ($mark !== null) {
+                $out['next_cursor'] = $this->encode_cursor($fp, $mark, $offset + $limit, array(), array($mark, $offset + $limit));
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Solr's cursorMark after the first $rows results of $query: reads their ids only, at most solr_max_offset of
+     * them, once per search (on its last numbered page).
+     */
+    private function mark_after($query, $rows)
+    {
+        $walk = clone $query;
+        $walk->removeComponent('facetset');
+        $walk->removeComponent('debug');
+        $walk->removeParam('json.facet');
+        $walk->setFields(array('id'))->setStart(0)->setRows($rows)->setCursorMark('*');
+        try {
+            return $this->solr_client->select($walk)->getNextCursorMark();
+        } catch (Exception $e) {
+            log_message('error', 'Solr: could not read the cursor for the next page — ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /** What a cursor must belong to: the query, filters, sort and page size (not the facets or the window). */
+    private function fingerprint($query, $limit)
+    {
+        $filters = array();
+        foreach ($query->getFilterQueries() as $key => $fq) {
+            $filters[$key] = $fq->getQuery();
+        }
+        ksort($filters);
+        return substr(sha1(json_encode(array(
+            (string) $query->getQuery(),
+            $filters,
+            $query->getSorts(),
+            (int) $limit,
+        ))), 0, 16);
+    }
+
+    private function encode_cursor($fingerprint, $mark, $offset, array $history, array $boundary)
+    {
+        $keep = max(0, (int) $this->ci->config->item('solr_cursor_history'));
+        $history = $keep > 0 ? array_slice(array_values($history), -$keep) : array();
+        $json = json_encode(array(
+            'v' => 1,
+            'f' => $fingerprint,
+            'm' => (string) $mark,
+            'o' => (int) $offset,
+            'h' => $history,
+            'b' => array((string) $boundary[0], (int) $boundary[1]),
+        ));
+        return rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+    }
+
+    /**
+     * @return array{m: string, o: int, h: string[], b: array}
+     * @throws Search_cursor_exception
+     */
+    private function decode_cursor($cursor, $fingerprint)
+    {
+        $invalid = function () {
+            return new Search_cursor_exception('The cursor does not belong to this search; start again from the first page.');
+        };
+        if (strlen($cursor) > self::CURSOR_MAX_LENGTH || !preg_match('/^[A-Za-z0-9_-]+$/', $cursor)) {
+            throw $invalid();
+        }
+        $state = json_decode((string) base64_decode(strtr($cursor, '-_', '+/'), true), true, 4);
+        $is_mark = function ($m) {
+            return is_string($m) && $m !== '' && strlen($m) <= 2048 && preg_match('/^[A-Za-z0-9+\/=]+$/', $m);
+        };
+        if (!is_array($state)
+            || ($state['v'] ?? null) !== 1
+            || ($state['f'] ?? null) !== $fingerprint
+            || !$is_mark($state['m'] ?? null)
+            || !is_int($state['o'] ?? null) || $state['o'] < 0
+            || !is_array($state['h'] ?? null)
+            || count($state['h']) > max(0, (int) $this->ci->config->item('solr_cursor_history'))
+            || !is_array($state['b'] ?? null) || count($state['b']) !== 2
+            || !$is_mark($state['b'][0]) || !is_int($state['b'][1])
+        ) {
+            throw $invalid();
+        }
+        foreach ($state['h'] as $mark) {
+            if (!$is_mark($mark)) {
+                throw $invalid();
+            }
+        }
+        return array('m' => $state['m'], 'o' => $state['o'], 'h' => array_values($state['h']), 'b' => $state['b']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Dynamic sidebar facets (facet_mode dynamic), in nada-ai's facet_counts shape
+    // -------------------------------------------------------------------------
+    //
+    // One JSON facet request with the page (no second search). Each facet ignores its own filter (excludeTags), so a
+    // value can be added to a selection; every other filter narrows it. Counts are studies: one document per study.
+    // Catalog_facet_labels adds the labels and Catalog_browse_service builds the sidebar from them, as for nada-ai.
+
+    /** nada-ai facet key => [Solr field, filter tag] */
+    private $facet_fields = array(
+        'countries'      => array('countries', 'f_countries'),
+        'regions'        => array('regions', 'f_regions'),
+        'collections'    => array('repo_ids', 'f_collections'),
+        'form_ids'       => array('formid', 'f_form_ids'),
+        'data_class_ids' => array('data_class_id', 'f_data_class_ids'),
+        'tags'           => array('tags_str', 'f_tags'),
+        'databases'      => array('ts_databases', 'f_databases'),
+    );
+
+    const FACETS_UNAVAILABLE_KEY = 'solr_dynamic_facets_unavailable';
+    const FACETS_UNAVAILABLE_TTL = 600;
+
+    /** The json.facet request for the facets asked for ($facet_request), or null: none, or turned off. */
+    private function facet_json()
+    {
+        if (!$this->ci->config->item('solr_dynamic_facets') || $this->facets_unavailable()) {
+            return null;
+        }
+        $request = is_array($this->facet_request) ? $this->facet_request : array();
+        $keys = array_values(array_unique(array_map('strval', (array) ($request['keys'] ?? array()))));
+        $user = array_values(array_unique(array_map('strval', (array) ($request['user'] ?? array()))));
+        if (empty($keys) && empty($user)) {
+            return null;
+        }
+
+        $size = max(1, min(5000, (int) ($this->ci->config->item('solr_facet_size') ?: 500)));
+        $json = array();
+        foreach ($keys as $key) {
+            if ($key === 'years') {
+                $json['years'] = array(
+                    'type'   => 'query',
+                    'q'      => '*:*',
+                    'domain' => array('excludeTags' => 'f_years'),
+                    'facet'  => array('min' => 'min(years)', 'max' => 'max(years)'),
+                );
+            } elseif (isset($this->facet_fields[$key])) {
+                list($field, $tag) = $this->facet_fields[$key];
+                $json['v_' . $key] = $this->terms_facet($field, $tag, $size);
+            }
+        }
+        // user facets by the names this catalog knows (never a field name from the request)
+        $known = array();
+        foreach ($this->user_facets as $fc) {
+            $known[$fc['name']] = true;
+        }
+        foreach ($user as $name) {
+            if (isset($known[$name]) && preg_match('/^[A-Za-z0-9_]+$/', $name)) {
+                $json['u_' . $name] = $this->terms_facet('fq_' . $name, 'f_u_' . $name, $size);
+            }
+        }
+        return empty($json) ? null : $json;
+    }
+
+    private function terms_facet($field, $tag, $size)
+    {
+        return array(
+            'type'       => 'terms',
+            'field'      => $field,
+            'limit'      => $size,
+            'mincount'   => 1,
+            'numBuckets' => true,
+            'domain'     => array('excludeTags' => $tag),
+        );
+    }
+
+    /**
+     * Solr's json facets as nada-ai's facet_counts: {values: {key: {buckets, more}}, user: {name: {...}}, years}.
+     * A facet Solr leaves out (no study matched) has no buckets.
+     */
+    private function facet_counts(array $facets, array $requested)
+    {
+        $out = array('values' => array(), 'user' => array(), 'years' => null);
+        foreach ($requested as $name => $definition) {
+            if ($name === 'years') {
+                $years = $facets['years'] ?? array();
+                $has = isset($years['min'], $years['max']) && (int) ($years['count'] ?? 0) > 0;
+                $out['years'] = array(
+                    'min' => $has ? (int) $years['min'] : null,
+                    'max' => $has ? (int) $years['max'] : null,
+                );
+                continue;
+            }
+            $raw = $facets[$name] ?? array();
+            $buckets = array();
+            foreach ((array) ($raw['buckets'] ?? array()) as $bucket) {
+                $buckets[] = array('value' => (string) $bucket['val'], 'count' => (int) $bucket['count']);
+            }
+            $counted = array(
+                'buckets' => $buckets,
+                'more'    => isset($raw['numBuckets']) && (int) $raw['numBuckets'] > count($buckets),
+            );
+            if (strpos($name, 'u_') === 0) {
+                $out['user'][substr($name, 2)] = $counted;
+            } else {
+                $out['values'][substr($name, 2)] = $counted;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Whether the facet counts failed lately (the facet fields are not in the schema yet). Remembered for
+     * FACETS_UNAVAILABLE_TTL seconds so each search does not fail and run again.
+     */
+    private function facets_unavailable($set = null)
+    {
+        $this->ci->load->driver('cache', array('adapter' => 'file'));
+        $cache = $this->ci->cache->file->is_supported() ? $this->ci->cache->file : null;
+        // per Solr core: another core (another site, a rebuilt index) has its own answer
+        $key = self::FACETS_UNAVAILABLE_KEY . '_' . substr(md5(implode('|', array(
+            $this->ci->config->item('solr_host'),
+            $this->ci->config->item('solr_port'),
+            $this->ci->config->item('solr_collection'),
+        ))), 0, 12);
+        if ($set === true) {
+            if ($cache !== null) {
+                $cache->save($key, 1, self::FACETS_UNAVAILABLE_TTL);
+            }
+            return true;
+        }
+        return $cache !== null && $cache->get($key) !== false;
+    }
+
+    // -------------------------------------------------------------------------
     // Filter builders — each returns a Solr filter string or false
     // -------------------------------------------------------------------------
 
@@ -446,7 +1168,39 @@ class Catalog_search_solr
         if (empty($ids)) {
             return empty($supplied) ? false : Catalog_filter_guard::NO_MATCH_SOLR;
         }
-        return 'topics_id:(' . implode(' OR ', $ids) . ')';
+        // `topics` (survey_topics.tid); the field was named topics_id here, which the index never had
+        return 'topics:(' . implode(' OR ', $ids) . ')';
+    }
+
+    /** Timeseries databases (timeseries_db_links.db_idno): series that belong to any of them. */
+    private function _build_database_query()
+    {
+        $supplied = array_filter(array_map('trim', array_map('strval', (array)$this->database)), 'strlen');
+        if (empty($supplied)) return false;
+
+        $helper = $this->solr_client->createSelect()->getHelper();
+        $terms = array();
+        foreach ($supplied as $idno) {
+            $terms[] = $helper->escapePhrase($idno);
+        }
+        return 'ts_databases:(' . implode(' OR ', $terms) . ')';
+    }
+
+    /**
+     * Variables of unpublished studies, to leave out: their documents carry no published flag. Unpublished studies
+     * are usually few, so they are excluded by id (a terms query, no join); false when there are none.
+     */
+    private function _build_unpublished_variables_query()
+    {
+        $this->ci->db->select('id');
+        // NULL is unpublished too (`published != 1` alone leaves NULL rows out)
+        $this->ci->db->where('(published IS NULL OR published <> 1)', null, false);
+        $ids = array_map('intval', array_column($this->ci->db->get('surveys')->result_array(), 'id'));
+        if (empty($ids)) {
+            return false;
+        }
+        sort($ids);
+        return '-{!terms f=var_survey_id}' . implode(',', $ids);
     }
 
     private function _build_countries_query()
@@ -510,7 +1264,10 @@ class Catalog_search_solr
 
         if (empty($ids)) return Catalog_filter_guard::NO_MATCH_SOLR;
 
-        return 'survey_uid:(' . implode(' OR ', $ids) . ')';
+        // a terms query, not an OR list: no maxBooleanClauses limit (1024) on long lists. At most SID_MAX_IDS ids, as
+        // nada-ai's API_MAX_SIDS.
+        $ids = array_slice(array_values(array_unique($ids)), 0, self::SID_MAX_IDS);
+        return '{!terms f=survey_uid}' . implode(',', $ids);
     }
 
     private function _build_regions_query()
@@ -535,20 +1292,6 @@ class Catalog_search_solr
         $f = $from > 0 ? $from : '*';
         $t = $to   > 0 ? $to   : '*';
         return array(sprintf('years:[%s TO %s]', $f, $t));
-    }
-
-    private function _build_years_query_for_variables()
-    {
-        $from = (int)$this->from;
-        $to   = (int)$this->to;
-        if ($from > 0 && $to > 0 && $from > $to) {
-            [$from, $to] = [$to, $from];
-        }
-        if ($from === 0 && $to === 0) return false;
-        $f = $from > 0 ? $from : '*';
-        $t = $to   > 0 ? $to   : '*';
-        // Variables use year_start from the parent survey (not the multivalue 'years' field)
-        return array(sprintf('year_start:[%s TO %s]', $f, $t));
     }
 
     private function _build_dataset_type_query()
@@ -729,6 +1472,9 @@ class Catalog_search_solr
                 $query->addSort($this->sort_allowed_fields['title'], $asc);
                 break;
         }
+
+        // the unique key last: a stable order for equal values, which Solr's cursorMark requires
+        $query->addSort('id', $asc);
     }
 
     // -------------------------------------------------------------------------
@@ -769,7 +1515,15 @@ class Catalog_search_solr
     {
         $query = $this->solr_client->createSelect();
         $query->setQuery('doctype:' . (int)$doctype);
-        $query->createFilterQuery('published')->setQuery('published:1');
+        if ((int) $doctype === 2) {
+            // variable documents have no published field (published:1 matched none: the total was always 0)
+            $unpublished = $this->_build_unpublished_variables_query();
+            if ($unpublished) {
+                $query->createFilterQuery('published')->setQuery($unpublished);
+            }
+        } else {
+            $query->createFilterQuery('published')->setQuery('published:1');
+        }
         if (!empty($this->repo)) {
             $helper = $query->getHelper();
             $query->createFilterQuery('repo')
@@ -832,6 +1586,9 @@ class Catalog_search_solr
             case 'collections':
             case 'type':
             case 'dtype':
+            case 'data_class':
+            case 'tags':
+            case 'database':
                 // Browse tab_type is a string; type facet / filter_catalog_type_param is an array.
                 if (is_string($value) && $value !== '') {
                     $value = array_map('trim', explode(',', $value));
@@ -839,13 +1596,26 @@ class Catalog_search_solr
                 if (!is_array($value)) {
                     return array();
                 }
-                return array_values(array_filter(array_map(function ($item) {
-                    return is_numeric($item) ? (int) $item : trim(strip_tags((string) $item));
+                // tags and database idnos are text: a numeric one stays a string
+                $text = in_array($key, array('tags', 'database'), true);
+                $value = array_values(array_filter(array_map(function ($item) use ($text) {
+                    if (is_array($item) || is_object($item)) {
+                        return '';
+                    }
+                    return (!$text && is_numeric($item)) ? (int) $item : trim(strip_tags((string) $item));
                 }, $value), function ($item) {
                     return $item !== '' && $item !== null;
                 }));
+                // each value is one clause: cap them (solr_filter_max_values)
+                $max = (int) $this->ci->config->item('solr_filter_max_values');
+                return $max > 0 ? array_slice($value, 0, $max) : $value;
+            case 'cursor':
+                return is_string($value) ? trim($value) : '';
+            case 'facet_request':
+                return is_array($value) ? $value : array();
             case 'sort_by':
-                return array_key_exists($value, $this->sort_allowed_fields) ? $value : '';
+                // the variable view also sorts by name and label (apply_variable_sorting())
+                return (array_key_exists($value, $this->sort_allowed_fields) || in_array($value, array('name', 'labl'), true)) ? $value : '';
             case 'sort_order':
                 return in_array(strtolower($value), $this->sort_allowed_order) ? strtolower($value) : 'asc';
             case 'debug':
@@ -855,12 +1625,25 @@ class Catalog_search_solr
         }
     }
 
+    /**
+     * Keywords as searched: tags and control characters removed, at most solr_keywords_max_length characters (cut on
+     * a character, not a byte) and solr_keywords_max_terms terms. Each term becomes one clause per query field, so an
+     * unbounded keyword string could pass Solr's maxBooleanClauses and fail, or cost far more than any real search.
+     */
     private function sanitize_keywords($keywords)
     {
         $keywords = trim(strip_tags($keywords));
         $keywords = $this->sanitize_query($keywords);
-        if (strlen($keywords) > 500) {
-            $keywords = substr($keywords, 0, 500);
+
+        $max_length = (int) $this->ci->config->item('solr_keywords_max_length') ?: 300;
+        if (mb_strlen($keywords, 'UTF-8') > $max_length) {
+            $keywords = trim(mb_substr($keywords, 0, $max_length, 'UTF-8'));
+        }
+
+        $max_terms = (int) $this->ci->config->item('solr_keywords_max_terms') ?: 24;
+        $terms = $this->tokenize_query($keywords, false);
+        if (count($terms) > $max_terms) {
+            $keywords = implode(' ', array_slice($terms, 0, $max_terms));
         }
         return $keywords;
     }

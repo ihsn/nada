@@ -484,11 +484,12 @@ class Catalog_browse_service {
 			}
 		}
 
-		// The variable view is served by the engine the resolver names for variables: nada-ai (its drivers implement
-		// vsearch(): nada-ai's variable search, or the database search when its engine has none) or the database.
+		// The variable view is served by the engine the resolver names for variables: Solr, nada-ai (its drivers
+		// implement vsearch(): nada-ai's variable search, or the database search when its engine has none) or the
+		// database.
 		$this->CI->load->library('search_engine_resolver');
 		if ($search_options->view === 'v'
-			&& $this->CI->search_engine_resolver->provider_for(Search_engine_resolver::VARIABLES) !== Search_engine_resolver::NADA_AI) {
+			&& $this->CI->search_engine_resolver->provider_for(Search_engine_resolver::VARIABLES) === Search_engine_resolver::DATABASE) {
 			$params['search_engine'] = 'database';
 		}
 
@@ -741,6 +742,9 @@ class Catalog_browse_service {
 		}
 		if (!empty($result['semantic_fallback'])) {
 			$response['semantic_fallback'] = $result['semantic_fallback'];
+		}
+		if (!empty($result['search_fallback'])) {
+			$response['search_fallback'] = $result['search_fallback'];
 		}
 
 		return $response;

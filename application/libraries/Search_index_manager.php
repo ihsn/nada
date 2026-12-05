@@ -1172,6 +1172,13 @@ class Search_index_manager
 
 		if ($engine === 'solr') {
 			$this->ci->load->library('Solr_manager');
+			if (!is_cli()) {
+				// a web request (publish, edit): a stuck Solr fails the update (recorded as failed below) instead of
+				// holding the request for solr_timeout
+				$this->ci->config->load('solr', FALSE, TRUE);
+				$timeout = (int) $this->ci->config->item('solr_inline_timeout');
+				$this->ci->solr_manager->set_request_timeout($timeout > 0 ? $timeout : 60);
+			}
 			if ($row['object_type'] === self::OBJECT_SURVEY && $row['change_class'] === self::CLASS_VARIABLES) {
 				$this->ci->solr_manager->delete_document('var_survey_id:' . $id);
 				$this->ci->solr_manager->import_survey_variables($id);
