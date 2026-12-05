@@ -38,7 +38,7 @@
 /* field label: small bold uppercase in the body text color; size and case set it apart from the value */
 .display-template-page .field-title {
     text-transform: uppercase;
-    margin-top: 1rem;
+    margin-top: 1.35rem;
     margin-bottom: .15rem;
     font-size: .75rem;
     letter-spacing: .03em;
@@ -86,6 +86,7 @@
 
 /* Tables: horizontal rules only, plain header */
 .display-template-page .table-grid {
+    width: 100%;
     border: 0;
     font-size: .875rem;
     margin-bottom: 0;
@@ -118,20 +119,44 @@
     padding: .2rem .4rem .2rem 0;
 }
 
-/* long tables scroll; header stays visible */
-.display-template-page .table-overflow-max-height-400 {
-    border-bottom: 1px solid var(--border-color);
+/* long tables: first rows, then a "Show all N" button */
+.display-template-page .field-table-collapsible:not(.field-table-open) .field-table-row-extra {
+    display: none;
 }
 
-.display-template-page .table-overflow-max-height-400 .table-grid {
-    border-collapse: separate;
-    border-spacing: 0;
+.display-template-page .field-table-toggle {
+    padding: 0;
+    margin-top: .35rem;
+    font-size: .875rem;
 }
 
-.display-template-page .table-overflow-max-height-400 tr:first-child th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
+.display-template-page .field-table-less,
+.display-template-page .field-table-collapsible.field-table-open + .field-table-toggle .field-table-more {
+    display: none;
+}
+
+.display-template-page .field-table-collapsible.field-table-open + .field-table-toggle .field-table-less {
+    display: inline;
+}
+
+@media print {
+    .display-template-page .field-table-collapsible .field-table-row-extra {
+        display: table-row !important;
+    }
+
+    .display-template-page .field-table-toggle {
+        display: none !important;
+    }
+}
+
+/* indented text in descriptions becomes a markdown code block: keep line breaks, drop the indent, wrap, body font */
+.display-template-page .field-value pre,
+.display-template-page .field-value pre code {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
 }
 
 /* single-column tables rendered as a list */

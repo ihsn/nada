@@ -48,12 +48,16 @@ if (count($data) < 1) {
 	return false;
 }
 
-//long tables scroll inside a fixed height (not in PDF output)
-$table_scrollable = !$is_nested_cell && (
-	!empty($template['display_options']['scrollable'])
-	|| (count($data) > 15 && !display_template_is_pdf_context())
-);
-$table_container_class = $table_scrollable ? 'table-overflow-max-height-400' : '';
+//long tables show the first rows and a "Show all" button (not in PDF output).
+//display_options.scrollable (older setting) now collapses tables past the first rows too.
+$table_visible_rows = 10;
+$table_collapsible = !$is_nested_cell
+	&& !display_template_is_pdf_context()
+	&& (
+		count($data) > 15
+		|| (!empty($template['display_options']['scrollable']) && count($data) > $table_visible_rows)
+	);
+$table_container_class = $table_collapsible ? 'field-table-collapsible' : '';
 $field_key = isset($template['key']) ? (string) $template['key'] : 'field';
 $wrapper_class = $is_nested_cell
 	? 'field-array-nested'
@@ -109,8 +113,9 @@ if (!$is_nested_cell && count($columns) === 1 && !in_array($columns[0]['type'], 
 		<?php endforeach; ?>
 	</tr>
 	<?php endif; ?>
+	<?php $row_index = 0; ?>
 	<?php foreach ($data as $row): ?>
-	<tr>
+	<tr<?php echo ($table_collapsible && $row_index++ >= $table_visible_rows) ? ' class="field-table-row-extra"' : ''; ?>>
 		<?php foreach ($columns as $column): ?>
 		<td>
 			<?php if (in_array($column['type'], $nested_column_types, true)): ?>
@@ -151,4 +156,11 @@ if (!$is_nested_cell && count($columns) === 1 && !in_array($columns[0]['type'], 
 	<?php endforeach; ?>
 </table>
 </div>
+<?php if ($table_collapsible): ?>
+	<button type="button" class="btn btn-link field-table-toggle" aria-expanded="false"
+		onclick="var c=this.previousElementSibling,o=c.classList.toggle('field-table-open');this.setAttribute('aria-expanded',o?'true':'false');if(!o){this.scrollIntoView({block:'nearest'});}return false;">
+		<span class="field-table-more"><?php echo html_escape(t('show_all')); ?></span>
+		<span class="field-table-less"><?php echo html_escape(t('show_fewer')); ?></span>
+	</button>
+<?php endif; ?>
 </div>

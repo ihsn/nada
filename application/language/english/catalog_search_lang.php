@@ -280,6 +280,7 @@ $lang['is_abstract']="Abstract";
 $lang['n_value']="%d value";
 $lang['n_values']="%d values";
 $lang['show_all_n']="Show all %d";
+$lang['show_all']="Show all";
 $lang['show_fewer']="Show fewer";
 $lang['n_more']="+%d more";
 $lang['search_attributes']="Search attributes";
