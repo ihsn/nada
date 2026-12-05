@@ -48,6 +48,7 @@ class Catalog_search_mysql{
 	var $country_iso3=''; //comma seperated list country iso3 codes	
 	var $created='';
 	var $cursor='';//a next_cursor/prev_cursor of an earlier page of the same search (see Catalog_db_paging)
+	var $search_fallback=false;//true when the search stands in for Solr (Catalog_search_solr::in_database()): no extras
 
 	var $user_facets = array();
 	var $search_result;
@@ -231,11 +232,14 @@ class Catalog_search_mysql{
 		$result['offset']=$paging->offset();
 		$result['rows']=$this->search_result;		
 		$result['citations']=$this->get_survey_citation();
+		// standing in for Solr (search_fallback), every search lands here: the counts are always cached
 		$result['search_counts_by_type']=$this->cached_count('counts_by_type', $this->count_parts(), function () {
 			return $this->search_counts_by_type();
-		});
+		}, $this->search_fallback);
 
-		if ($result['found']>0){
+		// standing in for Solr, the cards go without their variable match counts: a count over the variables for
+		// every page is the cost to spare while the database carries Solr's load
+		if ($result['found']>0 && !$this->search_fallback){
 				//attach variable match counts to each study card
 				$id_list=array_column($this->search_result, "id");
 

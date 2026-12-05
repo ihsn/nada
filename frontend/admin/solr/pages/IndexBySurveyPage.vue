@@ -60,7 +60,7 @@
           <v-btn
             color="primary"
             prepend-icon="mdi-play"
-            :disabled="indexing.bySurvey"
+            :disabled="indexing.bySurvey || backgroundBlocking"
             :loading="indexing.bySurvey"
             @click="start"
           >
@@ -114,18 +114,25 @@
         <v-alert v-if="done" class="mt-3" type="success" density="compact" variant="tonal">
           Finished. A Solr commit was requested.
         </v-alert>
+        <v-alert v-if="backgroundBlocking" class="mt-3" type="info" density="compact" variant="tonal">
+          The worker is running a background indexing run (below). Indexing from the browser waits
+          until it finishes, or is cancelled.
+        </v-alert>
       </v-card-text>
     </v-card>
+
+    <BackgroundIndexPanel what="survey" :sid="surveyId" :browser-running="indexing.bySurvey" />
   </div>
 </template>
 
 <script setup>
 import { reactive, ref } from 'vue';
+import BackgroundIndexPanel from '../components/BackgroundIndexPanel.vue';
 import { useSolrOps } from '../composables/useSolrOps.js';
 
 defineOptions({ name: 'SolrIndexBySurveyPage' });
 
-const { indexing, showToast, commit, api } = useSolrOps();
+const { indexing, backgroundBlocking, showToast, commit, api } = useSolrOps();
 
 const surveyId = ref('');
 const chunkSize = ref(200);

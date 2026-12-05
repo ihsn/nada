@@ -402,16 +402,13 @@ class Catalog_browse_service {
 			$search_options->sort_order = '';
 		}
 
-		// Log search keywords only (not filters / query string). Separate rows for study vs variable terms.
-		if (isset($this->CI->db_logger)) {
-			$sk = trim((string) $this->CI->input->get('sk'));
-			$vk = trim((string) $this->CI->input->get('vk'));
-			if ($sk !== '') {
-				$this->CI->db_logger->write_log('search', $sk, 'catalog-sk');
-			}
-			if ($vk !== '' && strcasecmp($vk, $sk) !== 0) {
-				$this->CI->db_logger->write_log('search', $vk, 'catalog-vk');
-			}
+		// The search log takes the keywords only (not filters / query string), one row each for study and variable
+		// terms; written after the search, with its outcome (catalog_search_log()).
+		$sk = trim((string) $this->CI->input->get('sk'));
+		$vk = trim((string) $this->CI->input->get('vk'));
+		$log_keywords = array('catalog-sk' => $sk);
+		if ($vk !== '' && strcasecmp($vk, $sk) !== 0) {
+			$log_keywords['catalog-vk'] = $vk;
 		}
 
 		$data['repositories'] = $this->CI->Search_helper_model->get_repositories_list(1);
@@ -502,21 +499,31 @@ class Catalog_browse_service {
 			);
 		}
 
-		$this->CI->load->library('catalog_search', $params);
-		$data['is_regional_search'] = $this->regional_search;
+		$this->CI->load->helper('catalog');
+		$search_type = $search_options->view === 'v' ? 'variable' : 'study';
+		$engine = $params['search_engine'] ?? $this->CI->search_engine_resolver->engine();
+		$started = microtime(true);
+		try {
+			$this->CI->load->library('catalog_search', $params);
+			$engine = $this->CI->catalog_search->engine();
+			$data['is_regional_search'] = $this->regional_search;
 
-		$data['current_page'] = $search_options->page;
-		if ($search_options->view === 'v') {
-			$data['variables'] = $this->CI->catalog_search->vsearch($limit, $offset);
-			$data['search_type'] = 'variable';
-			$this->CI->load->helper('catalog');
-			$data['current_page'] = catalog_search_result_page($data['variables'], $search_options->page);
-		} else {
-			$data['surveys'] = $this->CI->catalog_search->search($limit, $offset);
-			$data['search_type'] = 'study';
-			$this->CI->load->helper('catalog');
-			$data['current_page'] = catalog_search_result_page($data['surveys'], $search_options->page);
+			$data['current_page'] = $search_options->page;
+			if ($search_type === 'variable') {
+				$data['variables'] = $this->CI->catalog_search->vsearch($limit, $offset);
+				$data['search_type'] = 'variable';
+				$data['current_page'] = catalog_search_result_page($data['variables'], $search_options->page);
+			} else {
+				$data['surveys'] = $this->CI->catalog_search->search($limit, $offset);
+				$data['search_type'] = 'study';
+				$data['current_page'] = catalog_search_result_page($data['surveys'], $search_options->page);
+			}
+		} catch (Throwable $e) {
+			catalog_search_log_failure('catalog browse', $engine, $search_type, trim($sk . ' ' . $vk), $e);
+			catalog_search_log($log_keywords, null, $engine, $started, $e);
+			throw $e;
 		}
+		catalog_search_log($log_keywords, $search_type === 'variable' ? $data['variables'] : $data['surveys'], $engine, $started);
 
 		if (isset($data['surveys']['facet_counts'])) {
 			$this->load_counted_facets($data['surveys']['facet_counts'], $data['surveys']['search_counts_by_type'] ?? array());

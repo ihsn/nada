@@ -1289,6 +1289,10 @@ CREATE TABLE sitelogs (
   keyword varchar(300) DEFAULT NULL,
   username varchar(100) DEFAULT NULL,
   useragent varchar(300) DEFAULT NULL,
+  found int DEFAULT NULL,
+  engine varchar(16) DEFAULT NULL,
+  duration_ms int DEFAULT NULL,
+  status varchar(16) DEFAULT NULL,
   PRIMARY KEY (id)
 ) ;
 
@@ -2033,6 +2037,43 @@ CREATE TABLE search_index_meta (
 );
 
 INSERT INTO search_index_meta (id, engine, tracked_since) VALUES (1, 'none', DATEDIFF(SECOND, '1970-01-01', GETUTCDATE()));
+
+-- the NADA worker (cli/worker): its slot and lease, and its one-off jobs
+CREATE TABLE worker_state (
+  name NVARCHAR(64) NOT NULL,
+  worker_id NVARCHAR(64) NULL,
+  host NVARCHAR(255) NULL,
+  pid INT NULL,
+  status NVARCHAR(16) NOT NULL CONSTRAINT df_worker_state_status DEFAULT 'stopped',
+  started INT NULL,
+  heartbeat INT NULL,
+  lease_until INT NULL,
+  current_task NVARCHAR(100) NULL,
+  jobs_done INT NOT NULL CONSTRAINT df_worker_state_jobs_done DEFAULT 0,
+  stop_requested SMALLINT NOT NULL CONSTRAINT df_worker_state_stop DEFAULT 0,
+  last_error NVARCHAR(500) NULL,
+  CONSTRAINT PK_worker_state PRIMARY KEY (name)
+);
+
+CREATE TABLE worker_jobs (
+  id INT NOT NULL IDENTITY(1,1),
+  job_type NVARCHAR(64) NOT NULL,
+  payload NVARCHAR(MAX) NULL,
+  dedupe_key NVARCHAR(200) NULL,
+  status NVARCHAR(16) NOT NULL CONSTRAINT df_worker_jobs_status DEFAULT 'pending',
+  priority SMALLINT NOT NULL CONSTRAINT df_worker_jobs_priority DEFAULT 0,
+  attempts INT NOT NULL CONSTRAINT df_worker_jobs_attempts DEFAULT 0,
+  max_attempts INT NOT NULL CONSTRAINT df_worker_jobs_max_attempts DEFAULT 5,
+  run_after INT NOT NULL CONSTRAINT df_worker_jobs_run_after DEFAULT 0,
+  last_error NVARCHAR(500) NULL,
+  result NVARCHAR(MAX) NULL,
+  created INT NOT NULL,
+  started INT NULL,
+  finished INT NULL,
+  CONSTRAINT PK_worker_jobs PRIMARY KEY (id)
+);
+CREATE NONCLUSTERED INDEX idx_worker_jobs_due ON worker_jobs (status, run_after, priority);
+CREATE NONCLUSTERED INDEX idx_worker_jobs_dedupe ON worker_jobs (dedupe_key, status);
 
 --
 -- Tables and indexes that upgrades add through migrations; included here so a fresh

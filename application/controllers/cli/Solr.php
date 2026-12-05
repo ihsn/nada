@@ -18,6 +18,8 @@ class Solr extends CI_Controller {
         
         // Load required libraries
         $this->load->library('solr_manager');
+        // full reindexes are recorded in the search index tracking (Search_index_manager::record_indexed())
+        $this->load->library('search_index_manager');
     }
     
     /**
@@ -44,12 +46,15 @@ class Solr extends CI_Controller {
                 $start_row_display = $current_start_row > 0 ? $current_start_row : 'beginning';
                 echo "Processing batch " . ($batches_processed + 1) . " (start_row: {$start_row_display})... ";
                 
+                $since = time();
                 $result = $this->solr_manager->import_surveys_batch($current_start_row, $batch_size, $loop = false);
                 
                 if ($result === false || !isset($result['rows_processed']) || $result['rows_processed'] == 0) {
                     echo "No more rows to process.\n";
                     break;
                 }
+                $this->search_index_manager->record_indexed('survey', (int) $current_start_row, (int) $result['last_row_id'], $since,
+                    array(Search_index_manager::CLASS_PARTIAL));
                 
                 $rows_processed = $result['rows_processed'];
                 $total_processed += $rows_processed;
@@ -97,6 +102,8 @@ class Solr extends CI_Controller {
             $total_processed = 0;
             $batches_processed = 0;
             $start_time = microtime(true);
+            $since = time();
+            $whole_pass = false;
             
             set_time_limit(0);
             
@@ -115,6 +122,7 @@ class Solr extends CI_Controller {
                 
                 if ($result === false || !isset($result['rows_processed']) || $result['rows_processed'] == 0) {
                     echo "No more rows to process.\n";
+                    $whole_pass = true;
                     break;
                 }
                 
@@ -127,8 +135,15 @@ class Solr extends CI_Controller {
                 
                 if ($rows_processed < $batch_size) {
                     echo "Reached end of data.\n";
+                    $whole_pass = true;
                     break;
                 }
+            }
+
+            // every variable from the first one: the variable rebuilds queued before the pass are done
+            if ($whole_pass && (int) $start_row === 0) {
+                $this->search_index_manager->record_indexed('survey', null, null, $since,
+                    array(Search_index_manager::CLASS_VARIABLES));
             }
             
             $elapsed_time = round(microtime(true) - $start_time, 2);
@@ -169,12 +184,15 @@ class Solr extends CI_Controller {
             while (true) {
                 echo "Processing batch " . ($batches + 1) . " (start_row: {$current_start})... ";
 
+                $since  = time();
                 $result = $this->solr_manager->import_citations_batch($current_start, $batch_size, $loop = false);
 
                 if ($result === false || empty($result['rows_processed'])) {
                     echo "No more rows to process.\n";
                     break;
                 }
+                $this->search_index_manager->record_indexed('citation', (int) $current_start, (int) $result['last_row_id'], $since,
+                    array(Search_index_manager::CLASS_PARTIAL, Search_index_manager::CLASS_FULL));
 
                 $total_processed += $result['rows_processed'];
                 $batches++;

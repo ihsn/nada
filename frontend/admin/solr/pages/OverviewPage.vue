@@ -124,16 +124,20 @@
         </v-row>
       </v-card-text>
     </v-card>
+
+    <BackgroundIndexPanel :browser-running="isAnyIndexing" show-queue />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted } from 'vue';
+import BackgroundIndexPanel from '../components/BackgroundIndexPanel.vue';
 import { useSolrOps } from '../composables/useSolrOps.js';
 
 defineOptions({ name: 'SolrOverviewPage' });
 
-const { ping, counts, core, system, refreshPing, refreshCounts, refreshDashboard } = useSolrOps();
+const { ping, counts, core, system, isAnyIndexing, refreshPing, refreshCounts, refreshDashboard } =
+  useSolrOps();
 
 const online = computed(() => String(ping.status || '').toUpperCase() === 'OK');
 

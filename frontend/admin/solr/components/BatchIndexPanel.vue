@@ -53,7 +53,7 @@
         <v-btn
           color="primary"
           prepend-icon="mdi-play"
-          :disabled="running"
+          :disabled="running || blocked"
           :loading="running && !stopped"
           @click="$emit('start')"
         >
@@ -71,7 +71,7 @@
         <v-btn
           variant="tonal"
           prepend-icon="mdi-play-outline"
-          :disabled="running || !canResume"
+          :disabled="running || !canResume || blocked"
           @click="$emit('resume')"
         >
           Resume
@@ -85,6 +85,11 @@
           Use last id as start
         </v-btn>
       </div>
+
+      <v-alert v-if="blocked" class="mt-4" type="info" density="comfortable" variant="tonal">
+        The worker is running a background indexing run (below). Indexing from the browser waits
+        until it finishes, or is cancelled.
+      </v-alert>
 
       <div v-if="processed > 0 || running || stopped" class="batch-index-progress">
         <div class="d-flex justify-space-between text-body-2 mb-2">
@@ -153,6 +158,8 @@ const props = defineProps({
   done: { type: Boolean, default: false },
   error: { type: String, default: '' },
   canResume: { type: Boolean, default: false },
+  /** a background run (the worker) is active: no browser indexing meanwhile */
+  blocked: { type: Boolean, default: false },
 });
 
 defineEmits(['update:startRow', 'update:batchSize', 'start', 'stop', 'resume', 'use-last']);

@@ -281,6 +281,18 @@ class Solr_manager {
      * Test Solr connectivity
      * @return array Ping response data
      */
+    /** Whether the configured core answers a ping. */
+    public function ping()
+    {
+        try {
+            $client = $this->get_solarium_client();
+            $client->ping($client->createPing());
+            return true;
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+
     public function ping_test()
     {
         $configured_core = $this->ci->config->item('solr_collection');
@@ -579,6 +591,87 @@ class Solr_manager {
         $this->send_update($update);
     }
 
+    /**
+     * Delete documents by id, 1,000 a request. Preferred to delete_document(): a delete-by-query makes Solr reopen
+     * its searchers and waits on concurrent updates, which under load on Windows has caused stalls (section 2 of the
+     * search checklist).
+     *
+     * @param string[] $ids document ids (survey-<id>, v-<uid>)
+     */
+    public function delete_documents_by_id(array $ids)
+    {
+        $client = $this->get_solarium_client();
+        foreach (array_chunk(array_values(array_unique(array_map('strval', $ids))), 1000) as $chunk) {
+            $update = $client->createUpdate();
+            $update->addDeleteByIds($chunk);
+            $this->send_update($update);
+        }
+    }
+
+    /**
+     * Index a study's variables again: each one is overwritten (same id), then the ones the study no longer has are
+     * deleted by id. No delete-by-query, and the study's variables stay searchable while it runs.
+     *
+     * @param int $sid surveys.id
+     */
+    public function replace_survey_variables($sid)
+    {
+        $sid = (int) $sid;
+        $this->import_survey_variables($sid);
+
+        $current = array();
+        foreach ($this->ci->db->select('uid')->where('sid', $sid)->get('variables')->result_array() as $row) {
+            $current[(int) $row['uid']] = true;
+        }
+        $stale = array();
+        foreach ($this->indexed_variable_uids($sid) as $uid) {
+            if (!isset($current[$uid])) {
+                $stale[] = 'v-' . $uid;
+            }
+        }
+        $this->delete_documents_by_id($stale);
+    }
+
+    /**
+     * Delete a study and its variables from the index, by id.
+     *
+     * @param int $sid surveys.id
+     */
+    public function delete_survey_documents($sid)
+    {
+        $sid = (int) $sid;
+        $ids = array('survey-' . $sid);
+        foreach ($this->indexed_variable_uids($sid) as $uid) {
+            $ids[] = 'v-' . $uid;
+        }
+        $this->delete_documents_by_id($ids);
+    }
+
+    /**
+     * The var_uid of a study's variable documents in the index (committed ones), read with a cursor.
+     *
+     * @return int[]
+     */
+    private function indexed_variable_uids($sid)
+    {
+        $client = $this->get_solarium_client();
+        $uids = array();
+        $mark = '*';
+        do {
+            $query = $client->createSelect();
+            $query->setQuery('var_survey_id:' . (int) $sid);
+            $query->createFilterQuery('doctype')->setQuery('doctype:2');
+            $query->setFields(array('var_uid'))->setRows(10000)->addSort('id', $query::SORT_ASC)->setCursorMark($mark);
+            $result = $client->select($query);
+            foreach ($result->getData()['response']['docs'] as $doc) {
+                $uids[] = (int) $doc['var_uid'];
+            }
+            $previous = $mark;
+            $mark = $result->getNextCursorMark();
+        } while ($mark !== null && $mark !== $previous && count($result->getData()['response']['docs']) > 0);
+        return $uids;
+    }
+
 
     // === SYNC & DELTA OPERATIONS ===
 
@@ -647,10 +740,8 @@ class Solr_manager {
                 $delete_query[]=$prefix.'-'.$del_item;
             }
 
-            $delete_query='id:('.implode(" OR ",$delete_query).')';
-
-            //run delete query
-            $this->delete_document($delete_query);
+            //delete by id, not by query
+            $this->delete_documents_by_id($delete_query);
         }
 
         //add new documents to SOLR
@@ -908,13 +999,13 @@ class Solr_manager {
                     return $this->survey_facets_update($obj_id);
                 }*/
                 else if($delta_op=='delete'){
-                    return $this->delete_document("survey_uid:$obj_id OR var_survey_id:$obj_id");
+                    return $this->delete_survey_documents($obj_id);
                 }
             break;
 
             case 'citations':
                 if ($delta_op === 'delete') {
-                    $this->delete_document('citation_id:' . (int)$obj_id);
+                    $this->delete_documents_by_id(array('cit-' . (int)$obj_id));
                 } else {
                     $this->import_citations([$obj_id]);
                 }
@@ -947,9 +1038,9 @@ class Solr_manager {
     /**
      * The variable documents of a study carry a copy of some of its fields (solr_survey_metadata_fields), which the
      * variable view filters and sorts on. A partial update can change them (title, year, collection, access form...):
-     * when the copy on the study's variables no longer matches the database, its variables are indexed again. Reads
-     * one variable document; does nothing when the copy matches, when the study has no variables in the index, or
-     * when variables carry no copy (solr_variable_include_survey_metadata off).
+     * when the copy on any of the study's variables no longer matches the database (var_study_hash), its variables are
+     * indexed again. One count query; does nothing when every copy matches, when the study has no variables in the
+     * index, or when variables carry no copy (solr_variable_include_survey_metadata off).
      *
      * @param int $id surveys.id
      * @return bool whether the variables were indexed again
@@ -960,36 +1051,27 @@ class Solr_manager {
         if (!$this->ci->config->item('solr_variable_include_survey_metadata')) {
             return false;
         }
-        $expected = $this->comparable_study_fields($this->load_survey_metadata($id));
-        if (empty($expected)) {
+        $copy = $this->load_survey_metadata($id);
+        if (empty($copy['var_study_hash'])) {
             return false;
         }
 
+        // a variable of the study with another copy, or none (indexed before var_study_hash)
         $client = $this->get_solarium_client();
         $query  = $client->createSelect();
-        $query->setQuery('var_survey_id:' . $id);
-        $query->createFilterQuery('doctype')->setQuery('doctype:2');
-        $query->setFields(array_keys($expected));
-        $query->addSort('var_uid', $query::SORT_ASC);
-        $query->setRows(1);
-        $docs = $client->select($query)->getData()['response']['docs'];
-        if (empty($docs)) {
+        $query->setQuery('var_survey_id:' . $id . ' AND doctype:2 AND -var_study_hash:' . $copy['var_study_hash']);
+        $query->setRows(0);
+        if ($client->select($query)->getNumFound() === 0) {
             return false;
         }
 
-        $actual = $this->comparable_study_fields($docs[0], array_keys($expected));
-        if ($actual === $expected) {
-            return false;
-        }
-
-        $this->delete_document('var_survey_id:' . $id);
-        $this->import_survey_variables($id);
+        $this->replace_survey_variables($id);
         return true;
     }
 
     /**
-     * Study fields, as strings in sorted lists, so a copy read back from Solr compares equal to the database's.
-     * Sort fields are left out (not stored).
+     * Study fields, as strings in sorted lists: the same copy gives the same hash (variable_study_copy()).
+     * Sort fields are left out (derived).
      *
      * @param array $fields
      * @param array|null $keys the fields to compare (missing ones are empty); null = the keys of $fields
@@ -1167,10 +1249,8 @@ class Solr_manager {
         $documents[]=$this->get_survey_by_id($id);		
         $this->index_documents($documents,$id_prefix='',$commit=false);
 
-        //delete variables if exist
-        $this->delete_document('var_survey_id:'.$id);
-        //import survey variables
-        $this->import_survey_variables($id);
+        // its variables: overwritten, the ones it no longer has deleted by id
+        $this->replace_survey_variables($id);
     }
 
 
@@ -2747,10 +2827,35 @@ class Solr_manager {
                 $survey_data['nation_sort'] = self::sort_value($survey_data['nation']);
             }
             
-            $result[$survey_id] = $survey_data;
+            $result[$survey_id] = $this->variable_study_copy($survey_data);
         }
         
         return $result;
+    }
+
+    /** The study fields a variable document carries under another name: searched, not stored (shown from the database). */
+    const VARIABLE_STUDY_TEXT = array(
+        'title'  => 'var_study_title',
+        'nation' => 'var_study_nation',
+        'idno'   => 'var_study_idno',
+    );
+
+    /**
+     * A study's copy as its variable documents carry it: title, nation and idno renamed to their unstored variable
+     * fields (study documents keep them stored, under the same names), and var_study_hash, the hash of the whole
+     * copy, which sync_variable_study_fields() compares.
+     */
+    private function variable_study_copy(array $study)
+    {
+        $copy = $study;
+        $copy['var_study_hash'] = substr(sha1(json_encode($this->comparable_study_fields($study))), 0, 16);
+        foreach (self::VARIABLE_STUDY_TEXT as $from => $to) {
+            if (array_key_exists($from, $copy)) {
+                $copy[$to] = $copy[$from];
+                unset($copy[$from]);
+            }
+        }
+        return $copy;
     }
     
     /**

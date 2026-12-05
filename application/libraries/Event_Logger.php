@@ -80,19 +80,21 @@ class Event_Logger {
 		return $this->ci->analytics_tracker->track_download($study_id, $file_name, $data);
 	}
 	
+	/** Whether sitelogs has the search outcome columns (migration sitelogs_search_outcome); read once per request. */
+	private $search_outcome_columns = null;
+
 	/**
 	 * Log a search query
 	 * 
 	 * @param string $query_text Search query text
 	 * @param string $search_type Optional search type (e.g., 'study', 'variable')
-	 * @param int $results_count Optional number of results
-	 * @param array $additional_data Optional additional data
+	 * @param int $results_count Optional number of results (sitelogs.found)
+	 * @param array $additional_data Optional additional data: surveyid; the outcome of the search, written when
+	 *                               sitelogs has the columns: engine, duration_ms, status (ok | fallback | paging | failed)
 	 * @return bool Success status
 	 */
 	public function log_search($query_text, $search_type = null, $results_count = null, $additional_data = array())
 	{
-		unset($results_count);
-
 		$keyword = trim((string) $query_text);
 		// Reject empty or query-string payloads (filters belong in url, not keyword)
 		if ($keyword === '' || strpos($keyword, '=') !== false) {
@@ -125,6 +127,16 @@ class Event_Logger {
 			'section' => $search_type ? substr((string)$search_type, 0, 255) : null,
 			'useragent' => isset($_SERVER['HTTP_USER_AGENT']) ? substr(strtolower($_SERVER['HTTP_USER_AGENT']), 0, 300) : null
 		);
+
+		if ($this->search_outcome_columns === null) {
+			$this->search_outcome_columns = $this->ci->db->field_exists('status', 'sitelogs');
+		}
+		if ($this->search_outcome_columns) {
+			$log_data['found'] = $results_count !== null ? max(0, (int) $results_count) : null;
+			$log_data['engine'] = isset($additional_data['engine']) ? substr((string) $additional_data['engine'], 0, 16) : null;
+			$log_data['duration_ms'] = isset($additional_data['duration_ms']) ? max(0, (int) $additional_data['duration_ms']) : null;
+			$log_data['status'] = isset($additional_data['status']) ? substr((string) $additional_data['status'], 0, 16) : null;
+		}
 		
 		return $this->ci->db->insert('sitelogs', $log_data);
 	}

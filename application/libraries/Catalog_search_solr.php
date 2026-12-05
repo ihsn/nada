@@ -105,8 +105,8 @@ class Catalog_search_solr
         'var_label'      => 'var_label',
         'var_question'   => 'var_question',
         'var_categories' => 'var_categories',
-        'survey_title'   => 'title',
-        'survey_nation'  => 'nation',
+        'survey_title'   => 'var_study_title',
+        'survey_nation'  => 'var_study_nation',
         'survey_year'    => 'year_start',
     );
 
@@ -283,6 +283,8 @@ class Catalog_search_solr
         }
         $params = is_array($this->params) ? $this->params : array();
         unset($params['search_engine']);
+        // the database carries Solr's load: no variable match counts on the cards, the counts by type cached
+        $params['search_fallback'] = true;
         if (trim((string) ($params['cursor'] ?? '')) !== '' && !Catalog_db_paging::is_cursor($params['cursor'])) {
             // a Solr cursor: the database cannot read it, it serves its first page
             unset($params['cursor']);
@@ -384,10 +386,9 @@ class Catalog_search_solr
 
         $page = $this->begin_page($query, $limit, $offset);
 
+        // the sidebar facets, and the published studies in scope ('total') with the page: no second request
         $facet_json = $this->facet_json();
-        if ($facet_json !== null) {
-            $query->addParam('json.facet', json_encode($facet_json));
-        }
+        $query->addParam('json.facet', json_encode(($facet_json ?: array()) + array('_total' => $this->total_facet(1))));
 
         if ($this->debug) {
             $query->getDebug();
@@ -412,7 +413,7 @@ class Catalog_search_solr
 
         $result = array(
             'found'                 => $resultset->getNumFound(),
-            'total'                 => $this->solr_total_count(1),
+            'total'                 => $this->total_from($data, 1),
             'limit'                 => $limit,
             'offset'                => $page['offset'],
             'rows'                  => $docs,
@@ -470,7 +471,7 @@ class Catalog_search_solr
 
         // Keywords — use variable_keywords, not study_keywords
         if ($this->variable_keywords) {
-            $query->setQuery($this->escape_keywords($this->variable_keywords, $helper));
+            $query->setQuery($this->escape_keywords($this->variable_keywords, $helper, 'variable'));
         }
 
         // Filters
@@ -515,12 +516,15 @@ class Catalog_search_solr
         $this->apply_variable_sorting($query, $this->variable_keywords);
 
         $page      = $this->begin_page($query, $limit, $offset);
+        // the published variables in scope ('total') with the page: no second request
+        $query->addParam('json.facet', json_encode(array('_total' => $this->total_facet(2))));
         $resultset = $this->select($query, $page);
-        $docs      = $this->fill_variable_rows($this->map_variable_fields($resultset->getData()['response']['docs']));
+        $data      = $resultset->getData();
+        $docs      = $this->fill_variable_rows($this->map_variable_fields($data['response']['docs']));
 
         $result = array(
             'found'  => $resultset->getNumFound(),
-            'total'  => $this->solr_total_count(2),
+            'total'  => $this->total_from($data, 2),
             'limit'  => $limit,
             'offset' => $page['offset'],
             'rows'   => $docs,
@@ -765,7 +769,7 @@ class Catalog_search_solr
         $query->createFilterQuery('survey')->setQuery('var_survey_id:' . $surveyid);
 
         if ($this->variable_keywords) {
-            $query->setQuery($this->escape_keywords($this->variable_keywords, $helper));
+            $query->setQuery($this->escape_keywords($this->variable_keywords, $helper, 'variable'));
         }
 
         $edismax->setQueryFields($this->solr_variable_options['qf']);
@@ -1514,23 +1518,52 @@ class Catalog_search_solr
     function solr_total_count($doctype = 1)
     {
         $query = $this->solr_client->createSelect();
-        $query->setQuery('doctype:' . (int)$doctype);
-        if ((int) $doctype === 2) {
-            // variable documents have no published field (published:1 matched none: the total was always 0)
-            $unpublished = $this->_build_unpublished_variables_query();
-            if ($unpublished) {
-                $query->createFilterQuery('published')->setQuery($unpublished);
-            }
-        } else {
-            $query->createFilterQuery('published')->setQuery('published:1');
-        }
-        if (!empty($this->repo)) {
-            $helper = $query->getHelper();
-            $query->createFilterQuery('repo')
-                  ->setQuery('repositories:' . $helper->escapeTerm((string)$this->repo));
+        $filters = $this->total_filters($doctype);
+        $query->setQuery(array_shift($filters));
+        foreach ($filters as $i => $filter) {
+            $query->createFilterQuery('total' . $i)->setQuery($filter);
         }
         $query->setStart(0)->setRows(0);
         return $this->solr_client->select($query)->getNumFound();
+    }
+
+    /**
+     * What 'total' counts: the published documents of a doctype in the active collection (variable documents have no
+     * published field: those of unpublished studies are excluded by id).
+     *
+     * @return string[] queries, all to match
+     */
+    private function total_filters($doctype)
+    {
+        $filters = array('doctype:' . (int) $doctype);
+        if ((int) $doctype === 2) {
+            $unpublished = $this->_build_unpublished_variables_query();
+            if ($unpublished) {
+                $filters[] = $unpublished;
+            }
+        } else {
+            $filters[] = 'published:1';
+        }
+        if (!empty($this->repo)) {
+            $helper = $this->solr_client->createSelect()->getHelper();
+            $filters[] = 'repositories:' . $helper->escapeTerm((string) $this->repo);
+        }
+        return $filters;
+    }
+
+    /** 'total' as a json facet of the main request: a query facet over its own domain, not the search's. */
+    private function total_facet($doctype)
+    {
+        return array('type' => 'query', 'q' => '*:*', 'domain' => array('query' => $this->total_filters($doctype)));
+    }
+
+    /** 'total' from a response's facets; a separate request when it has none (the facets were refused and dropped). */
+    private function total_from(array $data, $doctype)
+    {
+        if (isset($data['facets']['_total']['count'])) {
+            return (int) $data['facets']['_total']['count'];
+        }
+        return $this->solr_total_count($doctype);
     }
 
     private function get_dataset_type_counts_from_solr()
@@ -1660,15 +1693,16 @@ class Catalog_search_solr
     // Keyword escaping / query building
     // -------------------------------------------------------------------------
 
-    private function escape_keywords($keywords, $helper)
+    /** @param string $search_type survey | variable: which field:value names are allowed */
+    private function escape_keywords($keywords, $helper, $search_type = 'survey')
     {
         if (empty($keywords)) return '';
         $keywords = $this->sanitize_query($keywords);
         if (empty($keywords)) return '';
 
-        // field:value syntax — e.g. title:health nation:Kenya
+        // field:value syntax — e.g. title:health nation:Kenya (variables: var_name:age survey_title:census)
         if (preg_match('/[a-zA-Z_]+:/', $keywords)) {
-            $parsed = $this->parse_field_specific_query($keywords);
+            $parsed = $this->parse_field_specific_query($keywords, $search_type);
             return $this->build_field_specific_solr_query($parsed, $helper);
         }
 

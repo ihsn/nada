@@ -14,6 +14,7 @@
 class Catalog_search{
 
     private $search_obj;
+    private $engine;
 
     function __construct($params=array()){
 
@@ -26,6 +27,7 @@ class Catalog_search{
             ? $params['search_engine']
             : $ci->search_engine_resolver->engine();
 
+        $this->engine = $search_engine;
         $driver = $ci->db->dbdriver;
         if ($search_engine === 'solr') {
             $driver = 'solr';
@@ -36,20 +38,20 @@ class Catalog_search{
         require_once dirname(__FILE__) . '/Catalog_search_mysql.php';
 
         switch ($driver) {
-            case 'sqlsrv';
+            case 'sqlsrv':
                 //extended sqlsrv class
                 require_once dirname(__FILE__) . '/Catalog_search_sqlsrv.php';
                 $this->search_obj= new catalog_search_sqlsrv($params);
                 break;
-            case 'mysql';
-            case 'mysqli';
+            case 'mysql':
+            case 'mysqli':
                 $this->search_obj= new catalog_search_mysql($params);
                 break;
-            case 'solr';
+            case 'solr':
                 require_once dirname(__FILE__) . '/Catalog_search_solr.php';
                 $this->search_obj= new catalog_search_solr($params);
                 break;
-            case 'semantic';
+            case 'semantic':
                 // nada-ai says which engine it runs: anything but OpenSearch is an error, because the driver and its
                 // index belong to nada-ai's OpenSearch study search.
                 $ci->search_engine_resolver->assert_backend($search_engine);
@@ -59,6 +61,12 @@ class Catalog_search{
             default:
                 throw new exception(sprintf("DRIVER [%s] NOT SUPPORTED",$driver));
         }
+    }
+
+    /** The engine this search was asked of: database, solr or nada_ai (another may answer: search_fallback). */
+    function engine()
+    {
+        return $this->engine;
     }
 
     function search($limit=15, $offset=0)

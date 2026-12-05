@@ -52,13 +52,17 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted } from 'vue';
+import { computed, onUnmounted, watch } from 'vue';
 import { useI18n } from '@/shared/composables/useI18n';
 import { searchDriverGroup } from '../catalogSearchDriver';
 
 defineOptions({ name: 'CatalogSearchBar' });
 
-const DEBOUNCE_MS = 400;
+// Search as you type: only after a pause, so a slow typist sends one search, not one per word. Enter and the
+// search button search at once.
+const DEBOUNCE_MS = 1200;
+// as you type, a word of 1-2 characters waits (an empty box still searches: it clears the keywords)
+const MIN_TYPED_LENGTH = 3;
 
 const props = defineProps({
   modelValue:     { type: String, default: '' },
@@ -70,6 +74,8 @@ const emit = defineEmits(['update:modelValue', 'search', 'reset']);
 const { t } = useI18n();
 
 let debounceTimer = null;
+// the keywords last searched (trimmed): typing a space or retyping the same text does not search again
+let lastSearched = (props.modelValue || '').trim();
 
 const localValue = computed({
   get: () => props.modelValue,
@@ -90,18 +96,38 @@ const submitAriaLabel = computed(() => t('search'));
 
 function scheduleSearch() {
   clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => emit('search'), DEBOUNCE_MS);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    const keywords = (localValue.value || '').trim();
+    if (keywords === lastSearched) return;
+    if (keywords !== '' && keywords.length < MIN_TYPED_LENGTH) return;
+    lastSearched = keywords;
+    emit('search');
+  }, DEBOUNCE_MS);
 }
 
 function onSubmit() {
   clearTimeout(debounceTimer);
+  debounceTimer = null;
+  lastSearched = (localValue.value || '').trim();
   emit('search');
 }
 
 function onReset() {
   clearTimeout(debounceTimer);
+  debounceTimer = null;
+  lastSearched = '';
   emit('reset');
 }
+
+// keywords set from outside (back button, a link, Reset all): typing compares with those. While a typed search
+// waits (debounceTimer set), the change is the visitor's own typing (v-model), not one from outside.
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (debounceTimer === null) lastSearched = (value || '').trim();
+  }
+);
 
 onUnmounted(() => {
   clearTimeout(debounceTimer);

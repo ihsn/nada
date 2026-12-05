@@ -45,7 +45,7 @@
                 color="error"
                 variant="tonal"
                 prepend-icon="mdi-delete-outline"
-                :disabled="!!busyAction || isAnyIndexing"
+                :disabled="!!busyAction || isAnyIndexing || backgroundBlocking"
                 block
                 @click="clearDialog = true"
               >
@@ -126,7 +126,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSolrOps } from './composables/useSolrOps.js';
 import './solr-layout.css';
@@ -139,6 +139,9 @@ const {
   toast,
   busyAction,
   isAnyIndexing,
+  backgroundActive,
+  backgroundBlocking,
+  refreshBackground,
   stopAll,
   refreshPing,
   refreshDashboard,
@@ -163,7 +166,22 @@ async function onClear() {
   await clearIndex();
 }
 
+// the background run: every 4 s while one is active, every 20 s otherwise (skipped while the tab is hidden)
+let timer = null;
+let lastPoll = 0;
+function poll() {
+  const due = backgroundActive.value ? 4000 : 20000;
+  if (document.hidden || Date.now() - lastPoll < due) return;
+  lastPoll = Date.now();
+  refreshBackground();
+}
+
 onMounted(() => {
   refreshDashboard();
+  lastPoll = Date.now();
+  refreshBackground();
+  timer = setInterval(poll, 2000);
 });
+
+onBeforeUnmount(() => clearInterval(timer));
 </script>

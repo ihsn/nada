@@ -566,3 +566,78 @@ function render_collection_card($repo)
 	</div>
 	<?php
 }
+
+/**
+ * Record catalog searches in the search log (sitelogs, logtype 'search') after the search ran, with its outcome:
+ * results found, the engine asked, how long it took, and the status:
+ *   ok        the engine answered
+ *   fallback  another engine answered (Solr down: the database; nada-ai unavailable)
+ *   paging    a page or cursor the search could not serve (page_out_of_range, cursor_invalid)
+ *   failed    the search failed ($error); also written to the error log (catalog_search_log_failure())
+ * One row per keyword ($keywords: section => text, e.g. 'catalog-sk' => 'health'); none without keywords.
+ *
+ * @param array          $keywords section => keywords
+ * @param array|null     $result   the search result (found, search_fallback, semantic_fallback)
+ * @param string         $engine   database | solr | nada_ai
+ * @param float          $started  microtime(true) before the search
+ * @param Throwable|null $error    the search failed with it
+ */
+function catalog_search_log(array $keywords, $result, $engine, $started, $error = null)
+{
+	$CI =& get_instance();
+	if (!isset($CI->db_logger) || !isset($CI->event_logger)) {
+		return;
+	}
+	if ($error !== null) {
+		$status = ($error instanceof Exception && catalog_search_paging_error($error) !== null) ? 'paging' : 'failed';
+	} elseif (!empty($result['search_fallback']) || !empty($result['semantic_fallback'])) {
+		$status = 'fallback';
+	} else {
+		$status = 'ok';
+	}
+	$found = (is_array($result) && isset($result['found'])) ? (int) $result['found'] : null;
+	$outcome = array(
+		'engine'      => (string) $engine,
+		'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+		'status'      => $status,
+	);
+	foreach ($keywords as $section => $text) {
+		$text = trim((string) $text);
+		if ($text === '') {
+			continue;
+		}
+		try {
+			$CI->event_logger->log_search($text, $section, $found, $outcome);
+		} catch (Throwable $e) {
+			// the search log never fails the search
+			log_message('error', 'Search log: ' . $e->getMessage());
+		}
+	}
+}
+
+/**
+ * Write a failed catalog search to the error log (log_message 'error'; logs/ when log_threshold >= 1). Not for the
+ * paging answers (a page past the limit, a cursor of another search): those are answers, not failures.
+ *
+ * @param string    $where       e.g. 'catalog browse', 'api/catalog/search'
+ * @param string    $engine      database | solr | nada_ai
+ * @param string    $search_type study | variable
+ * @param string    $keywords    the keywords, if any
+ * @param Throwable $e
+ */
+function catalog_search_log_failure($where, $engine, $search_type, $keywords, $e)
+{
+	if ($e instanceof Exception && catalog_search_paging_error($e) !== null) {
+		return;
+	}
+	$clean = function ($text, $max) {
+		// one line: no line breaks or control characters from the request in the log
+		$text = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) $text);
+		return mb_substr(trim($text), 0, $max);
+	};
+	$CI =& get_instance();
+	$uri = isset($CI->uri) ? $CI->uri->uri_string() : '';
+	log_message('error', sprintf('Catalog search failed (%s, %s search, engine %s, keywords "%s", %s): %s: %s at %s:%d',
+		$where, $search_type, $engine, $clean($keywords, 100), $clean($uri, 200), get_class($e),
+		$clean($e->getMessage(), 500), $e->getFile(), $e->getLine()));
+}

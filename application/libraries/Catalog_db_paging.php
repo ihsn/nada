@@ -483,7 +483,8 @@ trait Catalog_db_paging_driver
 	{
 		$params = is_array($this->params) ? $this->params : array();
 		unset($params['cursor'], $params['facet_request'], $params['search_engine'], $params['ci'], $params['debug'],
-			$params['page'], $params['offset'], $params['ps'], $params['sort_by'], $params['sort_order']);
+			$params['page'], $params['offset'], $params['ps'], $params['sort_by'], $params['sort_order'],
+			$params['search_fallback']);
 		ksort($params);
 		return $params;
 	}

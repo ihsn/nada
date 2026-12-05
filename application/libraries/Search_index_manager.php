@@ -361,7 +361,7 @@ class Search_index_manager
 	 */
 	public function sync($object_type = 'all', $refresh_indexed = false, $data_type = null, $remove_only = false)
 	{
-		$this->require_nada_ai_rows();
+		$this->require_index_engine_rows();
 
 		$types = ($object_type === 'all')
 			? array(self::OBJECT_SURVEY, self::OBJECT_CITATION)
@@ -669,6 +669,32 @@ class Search_index_manager
 			'tracked'           => $meta ? $this->format_meta($meta) : null,
 			'queue'             => $queue,
 			'state'             => $state,
+			'processing'        => $this->processing_mode(),
+			'worker'            => $this->worker_status(),
+		);
+	}
+
+	/**
+	 * The NADA worker's slot (worker_state 'main'): whether one runs (a lease not run out), its heartbeat and task.
+	 * null when the worker tables are not there yet.
+	 */
+	public function worker_status()
+	{
+		if (!$this->ci->db->table_exists('worker_state')) {
+			return null;
+		}
+		$row = $this->ci->db->where('name', 'main')->get('worker_state')->row_array();
+		if (!$row) {
+			return array('running' => false, 'heartbeat_at' => null);
+		}
+		return array(
+			'running'      => $row['status'] === 'running' && (int) $row['lease_until'] >= time(),
+			'host'         => $row['host'],
+			'started_at'   => $row['started'] !== null ? (int) $row['started'] : null,
+			'heartbeat_at' => $row['heartbeat'] !== null ? (int) $row['heartbeat'] : null,
+			'current_task' => $row['current_task'],
+			'jobs_done'    => (int) $row['jobs_done'],
+			'last_error'   => $row['last_error'],
 		);
 	}
 
@@ -900,7 +926,7 @@ class Search_index_manager
 		if ($object_type === null) {
 			throw new Search_index_exception('OBJECT_TYPE_REQUIRED', 400);
 		}
-		$this->require_nada_ai_rows();
+		$this->require_index_engine_rows();
 		$limit  = max(1, min((int) $limit, 1000));
 		$offset = max(0, (int) $offset);
 		$data_type = ($data_type !== null && $data_type !== '') ? (string) $data_type : null;
@@ -978,7 +1004,7 @@ class Search_index_manager
 		if ($object_type === null) {
 			throw new Search_index_exception('OBJECT_TYPE_REQUIRED', 400);
 		}
-		$this->require_nada_ai_rows();
+		$this->require_index_engine_rows();
 		$limit  = max(1, min((int) $limit, 1000));
 		$offset = max(0, (int) $offset);
 		$data_type = ($data_type !== null && $data_type !== '' && $object_type === self::OBJECT_SURVEY) ? (string) $data_type : null;
@@ -1149,7 +1175,165 @@ class Search_index_manager
 		if (!in_array($engine, $inline, true)) {
 			return;
 		}
+		// search_index_processing = worker: only the cheap changes here; the worker indexes studies and variables
+		if ($this->processing_mode() === 'worker'
+			&& !in_array($row['change_class'], array(self::CLASS_PARTIAL, self::CLASS_DELETE), true)) {
+			return;
+		}
+		$this->process_row($engine, $row);
+	}
 
+	/** inline | worker (search_index_processing). */
+	public function processing_mode()
+	{
+		return $this->ci->config->item('search_index_processing') === 'worker' ? 'worker' : 'inline';
+	}
+
+	/**
+	 * Record what a full Solr reindex did (Admin > Solr batches, the background run solr_index, cli/solr index_*):
+	 * they index straight from the catalog by id, not through the queue, so they report here.
+	 *
+	 * For the catalog rows of $object_type with $after < id <= $through (null: no bound):
+	 *  1. queue rows of the $classes the reindex covers, changed before $since (when the batch read the catalog),
+	 *     are removed: the reindex applied them. Changes made since stay queued.
+	 *  2. rows with nothing left in the queue are recorded 'indexed' in search_index_state.
+	 *
+	 * Which classes a reindex covers: the study documents CLASS_PARTIAL (options); a full pass over the variables
+	 * CLASS_VARIABLES; both, in one run, CLASS_FULL; a citation document every class but delete. Nothing while the
+	 * index engine is not Solr. Never throws: indexing does not fail over its tracking (an error is logged).
+	 *
+	 * @return int rows recorded 'indexed'
+	 */
+	public function record_indexed($object_type, $after, $through, $since, array $classes)
+	{
+		try {
+			$object_type = $this->normalize_object_type($object_type);
+			if ($object_type === null || !$this->tables_ready() || $this->index_engine() !== 'solr'
+				|| !$this->tracking_enabled_for($object_type)) {
+				return 0;
+			}
+			$this->follow_index_engine();
+			$classes = array_values(array_intersect($classes, array(self::CLASS_PARTIAL, self::CLASS_FULL, self::CLASS_VARIABLES)));
+			$survey  = $object_type === self::OBJECT_SURVEY;
+			$catalog = $survey ? 'surveys' : 'citations';
+			$key     = $survey ? 'c.idno' : 'c.uuid';
+			$range = function ($column) use ($after, $through) {
+				$sql = '';
+				if ($after !== null) {
+					$sql .= ' AND ' . $column . ' > ' . (int) $after;
+				}
+				if ($through !== null) {
+					$sql .= ' AND ' . $column . ' <= ' . (int) $through;
+				}
+				return $sql;
+			};
+			$not_queued = 'NOT EXISTS (SELECT 1 FROM search_index_queue q WHERE q.object_type = ? AND q.object_id = %s)';
+
+			// an SQL error must come back here (db_debug would end the request with an error page)
+			$debug = $this->ci->db->db_debug;
+			$this->ci->db->db_debug = false;
+			$run = function ($sql, $binds) {
+				if ($this->ci->db->query($sql, $binds) === false) {
+					$error = $this->ci->db->error();
+					throw new RuntimeException($error['message'] ?? 'query failed');
+				}
+			};
+			try {
+				$this->ci->db->trans_begin();
+				if ($classes) {
+					$run(
+						'DELETE FROM search_index_queue WHERE object_type = ? AND change_class IN ?
+						AND changed < ?' . $range('object_id'),
+						array($object_type, $classes, (int) $since)
+					);
+				}
+				// the state of the catalog rows with nothing queued: indexed (their old rows replaced)
+				$run(
+					"DELETE FROM search_index_state WHERE object_type = ?" . $range('object_id') . "
+					AND EXISTS (SELECT 1 FROM {$catalog} c WHERE c.id = search_index_state.object_id)
+					AND " . sprintf($not_queued, 'search_index_state.object_id'),
+					array($object_type, $object_type)
+				);
+				$run(
+					"INSERT INTO search_index_state (object_type, object_id, object_key, status, changed, last_error, data_type)
+					SELECT ?, c.id, COALESCE({$key}, ''), ?, ?, NULL, " . ($survey ? 'c.type' : 'NULL') . "
+					FROM {$catalog} c
+					WHERE 1 = 1" . $range('c.id') . "
+					AND " . sprintf($not_queued, 'c.id') . "
+					AND NOT EXISTS (SELECT 1 FROM search_index_state st WHERE st.object_type = ? AND st.object_id = c.id)",
+					array($object_type, self::STATUS_INDEXED, time(), $object_type, $object_type)
+				);
+				$recorded = (int) $this->ci->db->affected_rows();
+				$this->ci->db->trans_commit();
+				return $recorded;
+			} catch (Throwable $e) {
+				$this->ci->db->trans_rollback();
+				throw $e;
+			} finally {
+				$this->ci->db->db_debug = $debug;
+			}
+		} catch (Throwable $e) {
+			log_message('error', 'Search_index: recording a reindex failed: ' . $e->getMessage());
+			return 0;
+		}
+	}
+
+	/**
+	 * For the NADA worker (Search_index_worker_task): apply the due queue rows to Solr, live changes first. Due: pending
+	 * rows, and failed ones with tries left whose wait is over (attempts² minutes, at most an hour). nada-ai pulls its
+	 * changes itself: nothing to do for it. While Solr does not answer, nothing is tried (no try is spent).
+	 *
+	 * @param int $limit most rows
+	 * @param Worker_context|null $ctx stops early when it says so, and keeps the worker's lease during long rows
+	 * @return int rows applied or failed
+	 */
+	public function process_due($limit = 50, $ctx = null)
+	{
+		if (!$this->tables_ready() || $this->index_engine() !== 'solr' || !$this->rows_describe_index_engine()) {
+			return 0;
+		}
+		$now = time();
+		$max = max(1, (int) ($this->ci->config->item('search_index_max_attempts') ?: 8));
+		$this->ci->db->from('search_index_queue');
+		$this->ci->db->group_start()
+			->where('status', self::STATUS_PENDING)
+			->or_group_start()
+				->where('status', self::STATUS_FAILED)
+				->where('attempts <', $max)
+				->where('changed <= ' . $now . ' - (CASE WHEN attempts >= 8 THEN 3600 ELSE 60 * attempts * attempts END)', null, false)
+			->group_end()
+			->group_end();
+		$this->ci->db->order_by('status', 'DESC')->order_by('priority', 'ASC')->order_by('changed', 'ASC')->limit(max(1, (int) $limit));
+		$rows = $this->ci->db->get()->result_array();
+		if (!$rows) {
+			return 0;
+		}
+
+		$this->ci->load->library('Solr_manager');
+		if (!$this->ci->solr_manager->ping()) {
+			if ($ctx) {
+				$ctx->log('Solr does not answer: ' . count($rows) . '+ search index changes wait');
+			}
+			return 0;
+		}
+
+		$done = 0;
+		foreach ($rows as $row) {
+			if ($ctx && $ctx->should_stop()) {
+				break;
+			}
+			if ($ctx) {
+				$ctx->heartbeat('search_index ' . $row['object_type'] . ' ' . $row['object_id'] . ' ' . $row['change_class']);
+			}
+			$this->process_row('solr', $row);
+			$done++;
+		}
+		return $done;
+	}
+
+	/** Apply one queue row to the engine and record the result, unless the row changed meanwhile. */
+	private function process_row($engine, array $row)
+	{
 		try {
 			$this->apply_to_engine($engine, $row);
 			$fresh = $this->get_queue_by_id((int) $row['id']);
@@ -1157,7 +1341,7 @@ class Search_index_manager
 				$this->ack_apply($fresh, self::STATUS_INDEXED);
 			}
 		} catch (Exception $e) {
-			log_message('error', 'Search_index inline: ' . $e->getMessage());
+			log_message('error', 'Search_index: ' . $e->getMessage());
 			$fresh = $this->get_queue_by_id((int) $row['id']);
 			if ($fresh && (int) $fresh['changed'] === (int) $row['changed']) {
 				$this->ack_apply($fresh, self::STATUS_FAILED, $e->getMessage());
@@ -1180,8 +1364,7 @@ class Search_index_manager
 				$this->ci->solr_manager->set_request_timeout($timeout > 0 ? $timeout : 60);
 			}
 			if ($row['object_type'] === self::OBJECT_SURVEY && $row['change_class'] === self::CLASS_VARIABLES) {
-				$this->ci->solr_manager->delete_document('var_survey_id:' . $id);
-				$this->ci->solr_manager->import_survey_variables($id);
+				$this->ci->solr_manager->replace_survey_variables($id);
 				return;
 			}
 			$this->ci->solr_manager->process_delta_update(
@@ -1404,6 +1587,27 @@ class Search_index_manager
 		if ($caller !== '' && $meta['index_generation'] !== null && $caller !== $meta['index_generation']) {
 			throw new Search_index_exception('INDEX_GENERATION_MISMATCH', 400);
 		}
+	}
+
+	/**
+	 * For the calls that work for any index engine (sync, the missing / stale reports): the rows must describe the
+	 * index engine's index. nada-ai: as require_nada_ai_rows(). Solr: rows written for another engine are cleared
+	 * first, as on a catalog change.
+	 */
+	private function require_index_engine_rows()
+	{
+		if (!$this->tables_ready()) {
+			throw new Search_index_exception('TRACKING_DISABLED', 400);
+		}
+		$engine = $this->index_engine();
+		if ($engine === self::ENGINE_NADA_AI) {
+			$this->require_nada_ai_rows();
+			return;
+		}
+		if ($engine !== 'solr') {
+			throw new Search_index_exception('TRACKING_DISABLED', 400);
+		}
+		$this->follow_index_engine();
 	}
 
 	/** Clear the rows when they were written for another engine (or another nada-ai) than the index engine. */

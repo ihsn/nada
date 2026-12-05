@@ -1,32 +1,37 @@
 <template>
-  <BatchIndexPanel
-    title="Index citations"
-    description="Imports citation documents in batches, then commits when complete."
-    v-model:start-row="startRow"
-    v-model:batch-size="batchSize"
-    :total="total"
-    :processed="processed"
-    :last-row="lastRow"
-    :running="indexing.citations"
-    :stopped="stopped"
-    :done="done"
-    :error="error"
-    :can-resume="stopped && lastRow > 0"
-    @start="start"
-    @stop="stop"
-    @resume="resume"
-    @use-last="startRow = lastRow"
-  />
+  <div class="admin-solr-stack">
+    <BatchIndexPanel
+      title="Index citations"
+      description="Imports citation documents in batches, then commits when complete."
+      v-model:start-row="startRow"
+      v-model:batch-size="batchSize"
+      :total="total"
+      :processed="processed"
+      :last-row="lastRow"
+      :running="indexing.citations"
+      :stopped="stopped"
+      :done="done"
+      :error="error"
+      :can-resume="stopped && lastRow > 0"
+      :blocked="backgroundBlocking"
+      @start="start"
+      @stop="stop"
+      @resume="resume"
+      @use-last="startRow = lastRow"
+    />
+    <BackgroundIndexPanel what="citations" :browser-running="indexing.citations" />
+  </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from 'vue';
 import BatchIndexPanel from '../components/BatchIndexPanel.vue';
+import BackgroundIndexPanel from '../components/BackgroundIndexPanel.vue';
 import { useSolrOps } from '../composables/useSolrOps.js';
 
 defineOptions({ name: 'SolrIndexCitationsPage' });
 
-const { indexing, counts, refreshCounts, showToast, commit, api } = useSolrOps();
+const { indexing, backgroundBlocking, counts, refreshCounts, showToast, commit, api } = useSolrOps();
 
 const startRow = ref(0);
 const batchSize = ref(100);

@@ -1379,6 +1379,10 @@ CREATE TABLE `sitelogs` (
   `keyword` varchar(300) DEFAULT NULL,
   `username` varchar(100) DEFAULT NULL,
   `useragent` varchar(300) DEFAULT NULL,
+  `found` int(11) DEFAULT NULL,
+  `engine` varchar(16) DEFAULT NULL,
+  `duration_ms` int(11) DEFAULT NULL,
+  `status` varchar(16) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_logtime` (`logtime`),
   KEY `idx_logtype` (`logtype`),
@@ -2028,6 +2032,43 @@ CREATE TABLE `search_index_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT INTO `search_index_meta` (`id`, `engine`, `tracked_since`) VALUES (1, 'none', UNIX_TIMESTAMP());
+
+-- the NADA worker (cli/worker): its slot and lease, and its one-off jobs
+CREATE TABLE `worker_state` (
+  `name` varchar(64) NOT NULL,
+  `worker_id` varchar(64) DEFAULT NULL,
+  `host` varchar(255) DEFAULT NULL,
+  `pid` int(11) DEFAULT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'stopped',
+  `started` int(11) DEFAULT NULL,
+  `heartbeat` int(11) DEFAULT NULL,
+  `lease_until` int(11) DEFAULT NULL,
+  `current_task` varchar(100) DEFAULT NULL,
+  `jobs_done` int(11) NOT NULL DEFAULT 0,
+  `stop_requested` tinyint(1) NOT NULL DEFAULT 0,
+  `last_error` varchar(500) DEFAULT NULL,
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `worker_jobs` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `job_type` varchar(64) NOT NULL,
+  `payload` mediumtext DEFAULT NULL,
+  `dedupe_key` varchar(200) DEFAULT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'pending',
+  `priority` smallint(6) NOT NULL DEFAULT 0,
+  `attempts` int(11) NOT NULL DEFAULT 0,
+  `max_attempts` int(11) NOT NULL DEFAULT 5,
+  `run_after` int(11) NOT NULL DEFAULT 0,
+  `last_error` varchar(500) DEFAULT NULL,
+  `result` mediumtext DEFAULT NULL,
+  `created` int(11) NOT NULL,
+  `started` int(11) DEFAULT NULL,
+  `finished` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_worker_jobs_due` (`status`, `run_after`, `priority`),
+  KEY `idx_worker_jobs_dedupe` (`dedupe_key`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Tables and indexes that upgrades add through migrations; included here so a fresh

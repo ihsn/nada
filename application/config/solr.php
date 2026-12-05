@@ -10,6 +10,10 @@ $config['solr_host'] = getenv('NADA_SOLR_HOST') ?: "localhost";
 $config['solr_port'] = getenv('NADA_SOLR_PORT') ?: "8983";
 $config['solr_collection'] = getenv('NADA_SOLR_CORE') ?: "nada";
 
+// Background reindex in the NADA worker (Admin > Solr, "In the background"): seconds per slice. Each slice is a
+// job; a restart of the worker repeats at most one slice, and a cancel takes effect after it. 0 = one batch per slice.
+$config['solr_worker_slice_seconds'] = 30;
+
 // Timeout settings (in seconds)
 $config['solr_timeout'] = 300; // indexing: 5 minutes for large variable batches (CLI, admin batch import)
 $config['solr_connect_timeout'] = 10; // 10 seconds connection timeout
@@ -75,8 +79,8 @@ $config['solr_edismax_options'] = array(
 
 // EDisMax query options for variable search
 $config['solr_edismax_variable_options'] = array(
-    'qf' => 'var_label^20.0 var_name^20.0 var_categories var_question title nation idno^30',
-    'pf' => 'var_label^20.0 var_name^20.0 var_categories var_question title nation idno^30',
+    'qf' => 'var_label^20.0 var_name^20.0 var_categories var_question var_study_title var_study_nation var_study_idno^30',
+    'pf' => 'var_label^20.0 var_name^20.0 var_categories var_question var_study_title var_study_nation var_study_idno^30',
     'mm' => '1',
     'ps' => '0',
     'qs' => '0',
@@ -168,6 +172,38 @@ $config['solr_schema_fields'] = array(
             'indexed' => true,
             'stored' => true,
             'multiValued' => false
+        ),
+        // The study's title, nation and idno on its variable documents: searched, not stored (the variable view reads
+        // them from the database). Study documents keep title, nation and idno, stored.
+        array(
+            'name' => 'var_study_title',
+            'type' => 'text_en',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => false
+        ),
+        array(
+            'name' => 'var_study_nation',
+            'type' => 'text_en',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => false
+        ),
+        array(
+            'name' => 'var_study_idno',
+            'type' => 'text_general',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => false
+        ),
+        // A hash of the study copy on a variable document: a partial study update compares it (sync_variable_study_fields)
+        array(
+            'name' => 'var_study_hash',
+            'type' => 'string',
+            'indexed' => true,
+            'stored' => false,
+            'multiValued' => false,
+            'docValues' => true
         ),
         // Sortable name and label for the variable view (lowercased, first 200 characters; string with docValues)
         array(

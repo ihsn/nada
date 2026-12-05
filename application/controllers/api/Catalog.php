@@ -331,11 +331,9 @@ class Catalog extends MY_REST_Controller
 			$params['varcount']=$varcount_param;
 		}
 
-		// Keywords only — never log the full query string / filters into sitelogs.keyword
+		// Keywords only — never log the full query string / filters into sitelogs.keyword. Logged after the search,
+		// with its outcome (catalog_search_log()).
 		$api_sk = isset($params['study_keywords']) ? trim((string) $params['study_keywords']) : '';
-		if ($api_sk !== '') {
-			$this->db_logger->write_log('search', $api_sk, 'api-search', 0);
-		}
 
 		//convert country names or iso codes into country IDs
 		$params['countries']=$this->get_countries_id($params['countries']);
@@ -365,11 +363,23 @@ class Catalog extends MY_REST_Controller
 		$page= ($page >0) ? $page : 1;
 		$offset=($page-1)*$limit;
 
-		$this->load->library('catalog_search',$params);
-
+		$this->load->helper('catalog');
+		$this->load->library('search_engine_resolver');
+		$engine = $this->search_engine_resolver->engine();
+		$started = microtime(true);
 		try{
+			try {
+				$this->load->library('catalog_search',$params);
+				$engine = $this->catalog_search->engine();
+				$raw = $this->catalog_search->search($limit,$offset);
+			} catch (Throwable $e) {
+				catalog_search_log_failure('api/catalog/search', $engine, 'study', $api_sk, $e);
+				catalog_search_log(array('api-search' => $api_sk), null, $engine, $started, $e);
+				throw $e;
+			}
+			catalog_search_log(array('api-search' => $api_sk), $raw, $engine, $started);
 
-			$result=catalog_browse_sanitize_search_result($this->catalog_search->search($limit,$offset));
+			$result=catalog_browse_sanitize_search_result($raw);
 
 			if(isset($result['rows'])){
 				
