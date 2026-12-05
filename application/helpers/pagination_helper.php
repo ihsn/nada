@@ -51,6 +51,13 @@ if ( ! function_exists('pager'))
 
         $output=array();
 
+        // First: on any page after the first, also one reached by cursor
+        if ($current_page>1)
+        {
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="1" title="%s"> &laquo; </a></li>',
+                html_escape($page_link(1)), t('page_first'));
+        }
+
         // Previous: by cursor on a page reached by cursor, else by number
         if ($prev_cursor !== '')
         {
@@ -59,8 +66,6 @@ if ( ! function_exists('pager'))
         }
         elseif ($current_page>1 && $current_page-1 <= $numbered_pages)
         {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="1"> &laquo; </a></li>',
-                html_escape($page_link(1)));
             $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d"%s>%s </a></li>',
                 html_escape($page_link($current_page-1)), $current_page-1, $rel($current_page-1), t('prev'));
         }

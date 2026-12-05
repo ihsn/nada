@@ -651,6 +651,11 @@ li.nav-item.dropdown .fas {
     max-width: 100%;
 }
 
+.nada-pagination-pager .page-link {
+    padding: .375rem .7rem;
+    font-size: .875rem;
+}
+
 .nada-pagination-pager .custom-pager {
     flex-wrap: wrap;
     justify-content: flex-end;
