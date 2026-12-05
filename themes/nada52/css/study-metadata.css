@@ -130,15 +130,6 @@
     font-size: .875rem;
 }
 
-.display-template-page .field-table-less,
-.display-template-page .field-table-collapsible.field-table-open + .field-table-toggle .field-table-more {
-    display: none;
-}
-
-.display-template-page .field-table-collapsible.field-table-open + .field-table-toggle .field-table-less {
-    display: inline;
-}
-
 @media print {
     .display-template-page .field-table-collapsible .field-table-row-extra {
         display: table-row !important;

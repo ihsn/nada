@@ -158,9 +158,8 @@ if (!$is_nested_cell && count($columns) === 1 && !in_array($columns[0]['type'], 
 </div>
 <?php if ($table_collapsible): ?>
 	<button type="button" class="btn btn-link field-table-toggle" aria-expanded="false"
-		onclick="var c=this.previousElementSibling,o=c.classList.toggle('field-table-open');this.setAttribute('aria-expanded',o?'true':'false');if(!o){this.scrollIntoView({block:'nearest'});}return false;">
-		<span class="field-table-more"><?php echo html_escape(t('show_all')); ?></span>
-		<span class="field-table-less"><?php echo html_escape(t('show_fewer')); ?></span>
-	</button>
+		data-label-more="<?php echo html_escape(t('show_all')); ?>"
+		data-label-less="<?php echo html_escape(t('show_fewer')); ?>"
+		onclick="var o=this.previousElementSibling.classList.toggle('field-table-open');this.setAttribute('aria-expanded',o?'true':'false');this.textContent=this.getAttribute(o?'data-label-less':'data-label-more');if(!o){this.scrollIntoView({block:'nearest'});}return false;"><?php echo html_escape(t('show_all')); ?></button>
 <?php endif; ?>
 </div>
