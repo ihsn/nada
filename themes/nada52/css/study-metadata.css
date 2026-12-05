@@ -119,11 +119,7 @@
     padding: .2rem .4rem .2rem 0;
 }
 
-/* long tables: first rows, then a "Show all N" button */
-.display-template-page .field-table-collapsible:not(.field-table-open) .field-table-row-extra {
-    display: none;
-}
-
+/* long tables: first rows, then a "Show all" button (extra rows carry the hidden attribute) */
 .display-template-page .field-table-toggle {
     padding: 0;
     margin-top: .35rem;
@@ -131,7 +127,7 @@
 }
 
 @media print {
-    .display-template-page .field-table-collapsible .field-table-row-extra {
+    .display-template-page .field-table-collapsible .field-table-row-extra[hidden] {
         display: table-row !important;
     }
 

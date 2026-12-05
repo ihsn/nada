@@ -115,7 +115,7 @@ if (!$is_nested_cell && count($columns) === 1 && !in_array($columns[0]['type'], 
 	<?php endif; ?>
 	<?php $row_index = 0; ?>
 	<?php foreach ($data as $row): ?>
-	<tr<?php echo ($table_collapsible && $row_index++ >= $table_visible_rows) ? ' class="field-table-row-extra"' : ''; ?>>
+	<tr<?php echo ($table_collapsible && $row_index++ >= $table_visible_rows) ? ' class="field-table-row-extra" hidden' : ''; ?>>
 		<?php foreach ($columns as $column): ?>
 		<td>
 			<?php if (in_array($column['type'], $nested_column_types, true)): ?>
@@ -160,6 +160,6 @@ if (!$is_nested_cell && count($columns) === 1 && !in_array($columns[0]['type'], 
 	<button type="button" class="btn btn-link field-table-toggle" aria-expanded="false"
 		data-label-more="<?php echo html_escape(t('show_all')); ?>"
 		data-label-less="<?php echo html_escape(t('show_fewer')); ?>"
-		onclick="var o=this.previousElementSibling.classList.toggle('field-table-open');this.setAttribute('aria-expanded',o?'true':'false');this.textContent=this.getAttribute(o?'data-label-less':'data-label-more');if(!o){this.scrollIntoView({block:'nearest'});}return false;"><?php echo html_escape(t('show_all')); ?></button>
+		onclick="var c=this.previousElementSibling,o=c.classList.toggle('field-table-open');c.querySelectorAll('.field-table-row-extra').forEach(function(r){r.hidden=!o;});this.setAttribute('aria-expanded',o?'true':'false');this.textContent=this.getAttribute(o?'data-label-less':'data-label-more');if(!o){this.scrollIntoView({block:'nearest'});}return false;"><?php echo html_escape(t('show_all')); ?></button>
 <?php endif; ?>
 </div>
