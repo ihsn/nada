@@ -682,13 +682,13 @@ class Study extends MY_Controller {
 
 		if ($this->data_access->is_supported($data_access_type)){
 			$content=$this->data_access->process_form($sid,$user=$this->ion_auth->current_user());
-
-			if($content==''){
-				$content='NOT_DATA_AVAILABLE';
-			}
 		}
 		else{
-			$content="Data Access Not Available";
+			$content='';
+		}
+
+		if ($content=='' || $content=='NOT_DATA_AVAILABLE'){
+			$content=$this->load->view('survey_info/data_access_not_available', null, true);
 		}
 
 		$user=$this->ion_auth->current_user();
@@ -701,6 +701,7 @@ class Study extends MY_Controller {
 			}
 		}
 
+		$content='<div class="get-microdata-page">'.$content.'</div>';
 		$this->render_page($sid, $content,'get_microdata', $survey);
 	}
 

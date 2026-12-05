@@ -146,6 +146,38 @@
     color: inherit;
 }
 
+/* Get Microdata tab: headings in step with the study description; terms at body size */
+.get-microdata-page h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: .75rem;
+}
+
+.get-microdata-page h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin-top: 1.25rem;
+    margin-bottom: .5rem;
+}
+
+.get-microdata-page h3 {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.get-microdata-page .access-terms {
+    margin-bottom: 1rem;
+}
+
+.get-microdata-page .access-terms ul,
+.get-microdata-page .access-terms ol {
+    padding-left: 1.25rem;
+}
+
+.get-microdata-page .access-terms li {
+    margin-bottom: .4rem;
+}
+
 /* single-column tables rendered as a list */
 .display-template-page .field-value-list {
     padding-left: 1.1rem;

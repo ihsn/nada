@@ -14,6 +14,7 @@ $lang['data_enclave_description']="<p>The National Data Enclave (NDE) was establ
 	<p>Researchers can access the data on-site, where they are provided with the data,
 	computer equipment, software, office space, and NDE staff supervision.</p>";
 $lang['data_enclave_application_form_link']="Click here to download the Application form for access to data enclave";
+$lang['data_enclave_application_form_button']="Download application form (PDF)";
 
 /* End of file data_enclave_lang.php */
 /* Location: ./application/language/english/data_enclave_lang.php */
