@@ -659,9 +659,13 @@ function onToggle() {
   letter-spacing: 0;
 }
 
-.study-variable-matches__compare-btn:not(.v-btn--disabled),
-.study-variable-matches__compare-btn:not(.v-btn--disabled) :deep(.v-btn__content) {
+.study-variable-matches__compare-btn,
+.study-variable-matches__compare-btn :deep(.v-btn__content) {
   color: #fff !important;
+}
+
+.study-variable-matches__compare-btn.v-btn--disabled {
+  opacity: 0.55;
 }
 
 /* ---- Loading skeleton ---- */

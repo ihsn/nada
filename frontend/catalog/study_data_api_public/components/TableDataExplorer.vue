@@ -164,7 +164,7 @@
           <v-btn
             color="primary"
             variant="flat"
-            class="text-none px-5"
+            class="text-none px-5 tde-primary-btn"
             :disabled="!columnDraft.length"
             @click="applyColumns"
           >
@@ -533,6 +533,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.tde-primary-btn,
+.tde-primary-btn :deep(.v-btn__content) {
+  color: #fff !important;
+}
+
+.tde-primary-btn.v-btn--disabled {
+  opacity: 0.55;
+}
+
 .tdx-filter-row {
   display: flex;
   align-items: flex-start;

@@ -29,7 +29,7 @@
             :href="storedCsv.download_url || api.urls.download"
             color="primary"
             variant="flat"
-            class="text-none"
+            class="text-none tda-primary-btn"
             prepend-icon="mdi-download"
           >
             {{ ui.downloadCsv }}
@@ -146,6 +146,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* The theme colours every <a> with --color-link; keep the label white on the blue button. */
+.tda-primary-btn,
+.tda-primary-btn:hover,
+.tda-primary-btn :deep(.v-btn__content),
+.tda-primary-btn :deep(.v-icon) {
+  color: #fff !important;
+}
+
 .tda-description {
   white-space: pre-line;
   max-width: 900px;
