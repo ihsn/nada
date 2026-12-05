@@ -1216,3 +1216,172 @@
         font-size: 1.3rem;
     }
 }
+
+
+/* ============================================================
+   Study page surfaces: grey page, white header band, white content panel.
+   Same tokens as the catalog search page (catalog-vue-chrome.css), which
+   the classic layout does not load, so they are repeated here.
+   ============================================================ */
+
+body:has(.study-metadata-page) {
+    --study-page-bg: #f2f4f7;
+    --study-border: #d0d5dd;
+    --study-border-subtle: #e3e7ec;
+    --study-text: #1a2332;
+    --study-text-secondary: #2f3a4a;
+    --study-link: #1565c0;
+    --study-shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04);
+    background: var(--study-page-bg);
+    color: var(--study-text);
+}
+
+body:has(.study-metadata-page) .site-header {
+    background: #fff;
+}
+
+/* One panel: title block on top, tab strip, then the tab content, joined with no gap */
+.study-metadata-page .page-header {
+    background: transparent;
+    border-bottom: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.study-metadata-page .page-header > .container {
+    background: #fff;
+    border: 1px solid var(--study-border);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    padding: 1.25rem 1.5rem 0;
+}
+
+.study-metadata-page .study-metadata-body-content {
+    margin-top: 0;
+    margin-bottom: 2rem;
+    background: #fff;
+    border: 1px solid var(--study-border);
+    border-top: 0;
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 2px 4px rgba(15, 23, 42, .05);
+    padding: 1.5rem 1.5rem 1.5rem;
+}
+
+.study-metadata-page #tabs.study-metadata {
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+
+/* tab bar: white, a divider below, active tab underlined in blue */
+.study-metadata-page .study-tabs-nav {
+    margin: 1.25rem -1.5rem 0;
+    padding: 0 1rem;
+    border-top: 0;
+    border-bottom: 1px solid var(--study-border);
+    background: #fff;
+}
+
+/* last info row: no divider right above the tab bar */
+.study-metadata-page .study-info .study-info-row:last-child {
+    border-bottom: 0;
+}
+
+.study-metadata-page .page-header .study-tabs .nav-link {
+    padding: .8rem 1rem calc(.8rem - 3px);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--study-text-secondary);
+    font-size: .9375rem;
+    font-weight: 500;
+}
+
+.study-metadata-page .page-header .study-tabs .nav-link:hover,
+.study-metadata-page .page-header .study-tabs .nav-link:focus {
+    color: var(--study-link);
+    background: transparent;
+    border-bottom-color: var(--study-border);
+}
+
+.study-metadata-page .page-header .study-tabs .nav-link.active,
+.study-metadata-page .page-header .study-tabs .nav-link.active:hover,
+.study-metadata-page .page-header .study-tabs .nav-link.active:focus {
+    color: var(--study-link);
+    font-weight: 600;
+    background: transparent;
+    border-bottom-color: var(--study-link);
+}
+
+.study-metadata-page .page-header .study-tabs .nav-link:focus-visible {
+    outline: 2px solid var(--study-link);
+    outline-offset: -2px;
+}
+
+.study-metadata-page .study-tabs-nav::after {
+    bottom: 0;
+    background: linear-gradient(to right, rgba(255, 255, 255, 0), #fff);
+}
+
+/* description tab: section menu gets a divider from the text */
+@media (min-width: 768px) {
+    .study-metadata-page .display-template-page > .row > .col-md-3 {
+        border-right: 1px solid var(--study-border-subtle);
+    }
+    .study-metadata-page .display-template-page > .row > .col-md-9 {
+        padding-left: 1.75rem;
+    }
+}
+
+.study-metadata-page .display-template-page .metadata-sidebar-container {
+    padding-top: .5rem;
+}
+
+.study-metadata-page .display-template-page .metadata-sidebar-container .nav-link {
+    color: var(--study-text-secondary);
+    border-radius: 0 6px 6px 0;
+}
+
+.study-metadata-page .display-template-page .metadata-sidebar-container .nav-link:hover {
+    color: var(--study-link);
+    background: #f6f8fa;
+}
+
+.study-metadata-page .display-template-page .metadata-sidebar-container .nav-link.active {
+    color: var(--study-link);
+    border-left-color: var(--study-link);
+    background: #e8f0fb;
+}
+
+.study-metadata-page .display-template-page h2 {
+    color: var(--study-text);
+    border-bottom-color: var(--study-border-subtle);
+}
+
+.study-metadata-page .display-template-page .field-title {
+    color: var(--study-text-secondary);
+}
+
+@media (max-width: 767.98px) {
+    .study-metadata-page .page-header > .container,
+    .study-metadata-page .study-metadata-body-content {
+        width: auto;
+        margin-left: 8px;
+        margin-right: 8px;
+    }
+    .study-metadata-page .page-header > .container {
+        padding: 1rem 1rem 0;
+    }
+    .study-metadata-page .study-metadata-body-content {
+        padding: 1rem;
+    }
+    .study-metadata-page .study-tabs-nav {
+        margin: 1rem -1rem 0;
+        padding: 0 .25rem;
+    }
+    .study-metadata-page .page-header .study-tabs .nav-link {
+        padding: .7rem .8rem calc(.7rem - 3px);
+    }
+}
+

@@ -180,11 +180,11 @@ if($this->config->item("guests_hide_microdata_tab")=='yes' && !$this->ion_auth->
 			return false;
 		});
 
-		//setup bootstrap scrollspy
-		$("body").attr('data-spy', 'scroll');
-		$("body").attr('data-target', '#dataset-metadata-sidebar');
-		$("body").attr('data-offset', '0');
-		$("body").scrollspy('refresh');
+		//section menu scrollspy: pass the target explicitly. Without it Bootstrap 4.1 spies on every
+		//.nav-link on the page and strips .active from the study tabs and the site menu while scrolling.
+		if ($("#dataset-metadata-sidebar").length) {
+			$("body").scrollspy({target: '#dataset-metadata-sidebar', offset: 0});
+		}
 
 	});	
 	
