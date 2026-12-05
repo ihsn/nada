@@ -97,4 +97,32 @@ class CI_SessionWrapper implements SessionHandlerInterface, SessionUpdateTimesta
 	{
 		return $this->driver->validateId($id);
 	}
+
+	/**
+	 * Create session ID
+	 *
+	 * Required on SessionHandlerInterface implementations as of PHP 9.0
+	 * (deprecation warning in 8.6). Generates an ID matching the configured
+	 * session.sid_length / session.sid_bits_per_character, which is what
+	 * CI_Session's _sid_regexp validates against. Does not call
+	 * session_create_id(), which may dispatch back to this handler.
+	 */
+	public function create_sid(): string
+	{
+		$length = (int) ini_get('session.sid_length');
+		$bits   = (int) ini_get('session.sid_bits_per_character');
+		$length = ($length > 0) ? $length : 32;
+		$bits   = in_array($bits, array(4, 5, 6), TRUE) ? $bits : 4;
+
+		$alphabet = substr('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ,-', 0, 1 << $bits);
+		$max = strlen($alphabet) - 1;
+
+		$sid = '';
+		for ($i = 0; $i < $length; $i++)
+		{
+			$sid .= $alphabet[random_int(0, $max)];
+		}
+
+		return $sid;
+	}
 }
