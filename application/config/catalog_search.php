@@ -13,9 +13,12 @@
 |
 | A keyword search sorted by relevance has no cursor (the relevance score is not a stable sort key): it stops at
 | max_offset.
+|
+| 5000: people page through a few pages, then refine the search; deeper numbered pages were asked only by crawlers,
+| and the deepest page sets what such a request costs (OFFSET 4,985 at 15 a page). Solr uses 1000 (solr_max_offset).
 */
-$config['catalog_db_max_offset'] = 40000;
-$config['catalog_db_variables_max_offset'] = 40000;
+$config['catalog_db_max_offset'] = 5000;
+$config['catalog_db_variables_max_offset'] = 5000;
 
 /*
 | Order of a variable browse (variable view without a keyword):

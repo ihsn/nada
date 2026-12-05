@@ -23,16 +23,11 @@ class Catalog_public_search_vue {
 		);
 
 		$ssr = $this->search($controller);
-		$page_not_found = false;
 		if ($ssr === null) {
-			// a page past what the search pages by number (an old link, a crawler, a scraper) or a cursor of another
-			// search: HTTP 404, so a crawler or scraper knows it hit the limit, with the first page of the same search
-			// and "Page not found" at the top for a person (the page then shows the page-1 URL)
-			$page_not_found = true;
-			$controller->output->set_status_header(404);
-			unset($_GET['page'], $_GET['cursor']);
-			unset($controller->catalog_search); // CI loads a library once: search again with the page-1 parameters
-			$ssr = $this->search($controller) ?? $this->no_search();
+			// a page past what the search pages by number or a cursor of another search: only old links, crawlers
+			// and scrapers ask these. 410 and a small page with a link to the catalog, without a second search
+			$controller->_paging_gone_page('public_vue');
+			return;
 		}
 		extract($ssr);
 
@@ -55,13 +50,13 @@ class Catalog_public_search_vue {
 			'ssr_ps' => $ssr_ps,
 			'ssr_max_offset' => $ssr_max_offset,
 			'ssr_repo' => $active_repo_id,
-			'page_not_found' => $page_not_found,
 		);
 
 		$content = $controller->load->view('catalog_vue/index', $data, true);
 
 		// Lean public shell: Bootstrap/FA for nav only — no Google Fonts or classic catalog CSS.
 		$controller->template->set_template('public_vue');
+		$controller->_search_robots_meta(); // after set_template(), which resets the head
 		$controller->template->write('title', t('data_catalog'), true);
 		$controller->template->write('content', $content, true);
 		$controller->template->render();

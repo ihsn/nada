@@ -14,6 +14,8 @@ if (!empty($ssr_max_offset) && $ssr_ps > 0) {
 	$ssr_total_pages = min($ssr_total_pages, intdiv((int) $ssr_max_offset, $ssr_ps));
 }
 $is_variable_ssr = ($ssr_search_type === 'variable');
+// crawlers follow the first pages only (the studies are there too; deeper pages are search-page variants)
+$ssr_rel = function ($page) { return $page > 10 ? ' rel="nofollow"' : ''; };
 ?>
 <div id="catalog-ssr" class="catalog-ssr<?php echo $is_variable_ssr ? ' catalog-ssr--variable' : ''; ?>">
 	<?php if ($ssr_rows !== array()): ?>
@@ -97,7 +99,7 @@ $is_variable_ssr = ($ssr_search_type === 'variable');
 							<a href="<?php echo html_escape(catalog_browse_page_url(1, $ssr_repo)); ?>">&laquo;</a>
 						</li>
 						<li>
-							<a href="<?php echo html_escape(catalog_browse_page_url($ssr_page - 1, $ssr_repo)); ?>">
+							<a href="<?php echo html_escape(catalog_browse_page_url($ssr_page - 1, $ssr_repo)); ?>"<?php echo $ssr_rel($ssr_page - 1); ?>>
 								<?php echo html_escape(t('prev')); ?>
 							</a>
 						</li>
@@ -116,21 +118,21 @@ $is_variable_ssr = ($ssr_search_type === 'variable');
 						<li>
 							<a
 								class="catalog-ssr-pagination__link<?php echo $active; ?>"
-								href="<?php echo html_escape(catalog_browse_page_url((int) $page_num, $ssr_repo)); ?>"
+								href="<?php echo html_escape(catalog_browse_page_url((int) $page_num, $ssr_repo)); ?>"<?php echo $ssr_rel((int) $page_num); ?>
 							><?php echo (int) $page_num; ?></a>
 						</li>
 					<?php endforeach; ?>
 
 					<?php if ($ssr_page < $ssr_total_pages): ?>
 						<li>
-							<a href="<?php echo html_escape(catalog_browse_page_url($ssr_page + 1, $ssr_repo)); ?>">
+							<a href="<?php echo html_escape(catalog_browse_page_url($ssr_page + 1, $ssr_repo)); ?>"<?php echo $ssr_rel($ssr_page + 1); ?>>
 								<?php echo html_escape(t('next')); ?>
 							</a>
 						</li>
 						<li>
 							<a
 								href="<?php echo html_escape(catalog_browse_page_url($ssr_total_pages, $ssr_repo)); ?>"
-								title="<?php echo html_escape(t('Last')); ?>"
+								title="<?php echo html_escape(t('Last')); ?>"<?php echo $ssr_rel($ssr_total_pages); ?>
 							>&raquo;</a>
 						</li>
 					<?php endif; ?>

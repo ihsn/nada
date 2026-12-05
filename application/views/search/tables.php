@@ -268,7 +268,7 @@ else{
     <div class="nada-pagination border-top-none">
         <div class="row mt-3 mb-3 d-flex align-items-lg-center">
 
-            <div class="col-12 col-md-3 col-lg-4 text-center text-md-left mb-2 mb-md-0">
+            <div class="col-12 col-lg-auto text-center text-lg-left mb-2 mb-lg-0 nada-pagination-summary">
                 <?php echo sprintf(t('showing_studies'),
                     (($surveys['limit']*$current_page)-$surveys['limit']+1),
                     ($surveys['limit']*($current_page-1))+ count($surveys['rows']),
@@ -276,7 +276,7 @@ else{
                 ?>
             </div>
 
-            <div class="col-12 col-md-9 col-lg-8 d-flex justify-content-center justify-content-lg-end text-center">
+            <div class="col-12 col-lg d-flex justify-content-center justify-content-lg-end text-center nada-pagination-pager">
                 <nav aria-label="Page navigation">
                     <?php
                     $catalog_url='catalog';

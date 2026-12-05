@@ -42,20 +42,27 @@ if ( ! function_exists('pager'))
             return site_url("$page_url/").$search_qs.'&page='.$page.'&cursor='.rawurlencode($cursor);
         };
 
+        // crawlers follow the first pages only: a cursor link, or a page number past this, is rel="nofollow"
+        // (the studies are on the first pages too; deeper pages are search-page variants, endless with cursors)
+        $follow_pages = 10;
+        $rel = function ($page, $by_cursor = false) use ($follow_pages) {
+            return ($by_cursor || $page > $follow_pages) ? ' rel="nofollow"' : '';
+        };
+
         $output=array();
 
         // Previous: by cursor on a page reached by cursor, else by number
         if ($prev_cursor !== '')
         {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d" data-cursor="%s">%s </a></li>',
-                html_escape($cursor_link($current_page-1, $prev_cursor)), $current_page-1, html_escape($prev_cursor), t('prev'));
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d" data-cursor="%s"%s>%s </a></li>',
+                html_escape($cursor_link($current_page-1, $prev_cursor)), $current_page-1, html_escape($prev_cursor), $rel(0, true), t('prev'));
         }
         elseif ($current_page>1 && $current_page-1 <= $numbered_pages)
         {
             $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="1"> &laquo; </a></li>',
                 html_escape($page_link(1)));
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d">%s </a></li>',
-                html_escape($page_link($current_page-1)), $current_page-1, t('prev'));
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d"%s>%s </a></li>',
+                html_escape($page_link($current_page-1)), $current_page-1, $rel($current_page-1), t('prev'));
         }
 
         // page numbers, around the current page, within the numbered pages
@@ -69,34 +76,38 @@ if ( ! function_exists('pager'))
             foreach($result as $page)
             {
                 $css = ($page==$current_page) ? 'active' : '';
-                $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link %s" data-page="%s">%s</a></li>',
-                    html_escape($page_link($page)), $css, $page, $page);
+                $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link %s" data-page="%s"%s>%s</a></li>',
+                    html_escape($page_link($page)), $css, $page, $rel($page), $page);
             }
         }
         if ($current_page > $numbered_pages && $numbered_pages >= 1)
         {
-            // a page past the numbered ones (reached by cursor): its number, not a link
-            $output[]=sprintf('<li class="page-item disabled"><span class="page-link">&hellip;</span></li><li class="page-item active"><span class="page-link">%d</span></li>',
-                $current_page);
+            // a page past the numbered ones (reached by cursor): its number, not a link; "..." only where pages are
+            // left out between the last number shown and it
+            $last_shown = isset($result) && $result ? (int) end($result) : 0;
+            if ($current_page > $last_shown + 1) {
+                $output[]='<li class="page-item disabled"><span class="page-link">&hellip;</span></li>';
+            }
+            $output[]=sprintf('<li class="page-item active"><span class="page-link">%d</span></li>', $current_page);
         }
 
         // Next: by cursor where the result has one, else by number
         if ($next_cursor !== '')
         {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d" data-cursor="%s"> %s </a></li>',
-                html_escape($cursor_link($current_page+1, $next_cursor)), $current_page+1, html_escape($next_cursor), t('next'));
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d" data-cursor="%s"%s> %s </a></li>',
+                html_escape($cursor_link($current_page+1, $next_cursor)), $current_page+1, html_escape($next_cursor), $rel(0, true), t('next'));
         }
         elseif ($current_page<$numbered_pages)
         {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d"> %s </a></li>',
-                html_escape($page_link($current_page+1)), $current_page+1, t('next'));
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%d"%s> %s </a></li>',
+                html_escape($page_link($current_page+1)), $current_page+1, $rel($current_page+1), t('next'));
         }
 
         // Last: only when the last page is reached by number
         if ($current_page<$numbered_pages && !$more_by_cursor)
         {
-            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%s" title="%s">&raquo;</a></li>',
-                html_escape($page_link($numbered_pages)), $numbered_pages, t('Last'));
+            $output[]=sprintf('<li class="page-item"><a href="%s" class="page-link" data-page="%s" title="%s"%s>&raquo;</a></li>',
+                html_escape($page_link($numbered_pages)), $numbered_pages, t('Last'), $rel($numbered_pages));
         }
 
         $pager='<ul class="pagination pagination-md custom-pager">';

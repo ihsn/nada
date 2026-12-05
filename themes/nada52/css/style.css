@@ -637,6 +637,32 @@ li.nav-item.dropdown .fas {
     padding: .65rem 1.15rem;
 }
 
+/* search results footer: the "Showing ..." text takes its width, the pager the rest; with long page numbers
+   (pages reached by cursor, 2667) the pager wraps instead of running over the text */
+.nada-pagination-summary {
+    white-space: nowrap;
+}
+
+.nada-pagination-pager {
+    min-width: 0;
+}
+
+.nada-pagination-pager nav {
+    max-width: 100%;
+}
+
+.nada-pagination-pager .custom-pager {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-bottom: 0;
+}
+
+@media (max-width: 991.98px) {
+    .nada-pagination-pager .custom-pager {
+        justify-content: center;
+    }
+}
+
 .wb-list-row,
 .citation-row,
 .survey-row {

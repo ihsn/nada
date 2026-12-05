@@ -78,21 +78,10 @@ export function useCatalogSearch() {
   const error              = ref(null);
   const hasSearched        = ref(false);
   const semanticDebug      = ref(null);
-  /** "Page not found" when the requested page was past what the search pages (the first page is shown), or null. */
+  /** "Page not found" when a page or cursor asked by the client was past what the search pages, or null. */
   const pagingNotice       = ref(null);
   let cachedFacetsContextKey = null;
   let initialBootstrapConsumed = false;
-
-  // The server answered 404 for a page past what the search pages (an old link, a hand-made URL) and rendered the
-  // first page of the same search instead: show that page's URL, and say the requested page was not found.
-  if (config.value?.pageNotFound) {
-    const firstPage = { ...locationQuery.value };
-    delete firstPage.page;
-    delete firstPage.cursor;
-    writeLocationQuery(firstPage, { replace: true });
-    locationQuery.value = firstPage;
-    pagingNotice.value = t('pager_page_not_found', 'Page not found.');
-  }
 
   function applyRouteToQuery() {
     const parsed = parseRouteQuery(locationQuery.value);

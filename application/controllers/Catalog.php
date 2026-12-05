@@ -1,7 +1,7 @@
 <?php
 class Catalog extends MY_Controller {
 
-	/** @var bool the requested page or cursor could not be served (see _search()): index() answers 404 */
+	/** @var bool the requested page or cursor could not be served (see _search()): answered 410, without a search */
 	private $paging_not_found = false;
 
 		//active repository object
@@ -350,8 +350,13 @@ class Catalog extends MY_Controller {
 		$dataset_view=$this->get_type_pageview($this->active_tab);
 		
 		$output= $this->_search();
+		if ($this->paging_not_found) {
+			$this->_paging_gone_page();
+			return;
+		}
 		$output['tab_type']=$this->active_tab;
 		$output['facets']=$this->facets;
+		$this->_search_robots_meta();
 		
 		//enable/disable types navbar tabs
 		$output['data_types_nav_bar']=$this->data_types_nav_bar;
@@ -364,11 +369,6 @@ class Catalog extends MY_Controller {
 			$view_data = $output;
 			$view_data['surveys'] = $output['surveys'];
 			$output['search_output']=$this->load->view($dataset_view, $view_data,true);
-		}
-		$output['search_output']=$this->_paging_notice_html($output).$output['search_output'];
-		if ($this->paging_not_found) {
-			// as the Vue catalog: a crawler or scraper sees it hit the limit; a person sees the results and the notice
-			$this->output->set_status_header(404);
 		}
 		
 
@@ -424,12 +424,16 @@ class Catalog extends MY_Controller {
 		//$this->load_facets_data();
 
 		$output= $this->_search();
+		if ($this->paging_not_found) {
+			// only an old link or a crawler gets here (the page script never asks a page past the limit): no search
+			$this->output->set_status_header(410);
+			echo $this->load->view('search/paging_gone', array('catalog_url' => $this->_catalog_url()), true);
+			return;
+		}
 
 		$output['facets']=$this->facets;
 		$output['tab_type']=$this->active_tab;
 
-		// the page script loads this by ajax: 200 with the notice (jQuery drops a 404's body)
-		echo $this->_paging_notice_html($output);
 		if ($output['search_type']=='variable'){
 			return $this->load->view('search/variables', $output);
 		}
@@ -438,13 +442,41 @@ class Catalog extends MY_Controller {
 		}
 	}
 
-	/** The notice of a page past the numbered pages or an invalid cursor (see _search()), or ''. */
-	private function _paging_notice_html(array $output)
+	/**
+	 * A catalog URL that pages past what the search serves (a page number past max_offset, or a cursor of another
+	 * search): only old links, crawlers and scrapers ask these. HTTP 410, so crawlers drop the URL, and a small page
+	 * with a link to the catalog: no search runs, so the answer costs next to nothing.
+	 *
+	 * Public for Catalog_public_search_vue; CodeIgniter does not route a method that starts with "_".
+	 *
+	 * @param string $template the template to render with (public_vue for the Vue catalog)
+	 */
+	public function _paging_gone_page($template = 'default')
 	{
-		if (empty($output['paging_notice'])) {
-			return '';
+		$this->output->set_status_header(410);
+		$this->template->set_template($template);
+		$this->template->add_meta('robots', 'noindex,nofollow');
+		$this->template->write('title', t('catalog_page_gone_title'), true);
+		$this->template->write('content', $this->load->view('search/paging_gone', array('catalog_url' => $this->_catalog_url()), true), true);
+		$this->template->render();
+	}
+
+	/** The catalog's first page: of the active collection, if any. */
+	private function _catalog_url()
+	{
+		return site_url($this->active_repo_id ? 'catalog/' . $this->active_repo_id : 'catalog');
+	}
+
+	/**
+	 * A search page other than the catalog's own landing page (a page number, a cursor, a keyword, a filter, a sort,
+	 * a page size): noindex, so search engines keep the studies and not millions of search-page variants. "follow"
+	 * keeps the studies on the page reachable. Public for Catalog_public_search_vue (not routed: it starts with "_").
+	 */
+	public function _search_robots_meta()
+	{
+		if (array_diff(array_keys((array) $this->input->get()), array('tab_type')) !== array()) {
+			$this->template->add_meta('robots', 'noindex,follow');
 		}
-		return '<div class="alert alert-info catalog-paging-notice" role="status">' . html_escape($output['paging_notice']) . '</div>';
 	}
 
 
@@ -458,14 +490,12 @@ class Catalog extends MY_Controller {
 			xss_clean((string) $this->input->get('tab_type'))
 		);
 
-		$notice = '';
 		try {
 			$data = $this->catalog_browse_service->run_search(true);
 		} catch (Exception $e) {
 			// a page number past what the search pages by number, or a cursor of another search (an old link, a
-			// crawler): the last numbered page, or the first page, of the same search, with a notice
-			$paging = catalog_search_paging_error($e);
-			if ($paging === null) {
+			// crawler): the caller answers 410 without searching again (see _paging_gone_page())
+			if (catalog_search_paging_error($e) === null) {
 				if ($e instanceof RuntimeException) {
 					show_error($e->getMessage());
 					return array();
@@ -473,24 +503,8 @@ class Catalog extends MY_Controller {
 				throw $e;
 			}
 			$this->paging_not_found = true;
-			unset($_GET['cursor']);
-			if ($paging['error_code'] === 'page_out_of_range' && !empty($paging['max_offset'])) {
-				$limit = max(1, (int) $this->catalog_browse_service->get_page_size());
-				$_GET['page'] = max(1, (int) floor($paging['max_offset'] / $limit));
-				$notice = sprintf(t('catalog_paging_past_limit'), number_format((int) $paging['max_offset']));
-			} else {
-				$_GET['page'] = 1;
-				$notice = t('catalog_paging_cursor_invalid');
-			}
-			unset($this->catalog_search); // CI loads a library once: search again with the new page
-			try {
-				$data = $this->catalog_browse_service->run_search(true);
-			} catch (RuntimeException $e) {
-				show_error($e->getMessage());
-				return array();
-			}
+			return array();
 		}
-		$data['paging_notice'] = $notice;
 
 		$this->facets = $this->catalog_browse_service->facets;
 		$this->enabled_filters = $this->catalog_browse_service->enabled_filters;

@@ -3,5 +3,10 @@
 
 User-agent: *
 # Catalog search pages past the numbered pages are reached with a cursor (…&cursor=…): an endless chain of URLs that
-# crawlers should not follow. Numbered pages (page=2, page=3, …) stay crawlable.
+# crawlers should not follow. Numbered pages (page=2, page=3, …) stay crawlable: crawlers find the studies through
+# them. Search pages other than the catalog's landing page are noindex (meta robots), and links past page 10 are
+# rel="nofollow". A page number past the numbered pages answers 410 Gone.
 Disallow: /*cursor=
+# The classic catalog loads its results from catalog/search by script: the same results as catalog?…, a second URL
+# for every search.
+Disallow: /*catalog/search?
