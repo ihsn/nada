@@ -756,9 +756,9 @@ function collectionUrl(repositoryid) {
 
 /* Soft secondary tags: they label the study, they shouldn't outweigh the title */
 .study-card .collection-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 260px;
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
   height: 24px;
   padding: 0 10px;
   overflow: hidden;

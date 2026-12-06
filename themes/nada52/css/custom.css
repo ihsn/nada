@@ -41,6 +41,7 @@
 	height: 4.5rem;
 	grid-column: unset;
 	grid-row: unset;
+	border: none;
 }
 
 .home-featured-card--collection .home-featured-card-content {
