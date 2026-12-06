@@ -28,7 +28,7 @@ class Licensed_requests extends MY_REST_Controller
 	/**
 	 * GET /api/admin/licensed_requests/search
 	 *
-	 * Query: page, ps, keywords, status, sort_by (username|created|status|request_title),
+	 * Query: page, ps, keywords, status, study (study ID or IDNO), sort_by (username|created|status|request_title),
 	 *        sort_order (asc|desc), owner_repo (optional collection filter)
 	 */
 	public function search_get()
@@ -50,6 +50,7 @@ class Licensed_requests extends MY_REST_Controller
 
 			$keywords   = $this->input->get('keywords', true);
 			$status     = $this->input->get('status', true);
+			$study      = trim((string) $this->input->get('study', true));
 			$sort_by    = $this->input->get('sort_by', true);
 			$sort_order = $this->input->get('sort_order', true);
 			$owner_repo = trim((string) $this->input->get('owner_repo', true));
@@ -61,6 +62,7 @@ class Licensed_requests extends MY_REST_Controller
 			$search_options = array(
 				'keywords' => $keywords,
 				'status'   => $status,
+				'study'    => $study,
 			);
 
 			$owner_filter = ($owner_repo !== '') ? $owner_repo : null;
@@ -113,6 +115,7 @@ class Licensed_requests extends MY_REST_Controller
 	 * GET /api/admin/licensed_requests/export
 	 *
 	 * CSV download of licensed requests in the caller's repository scope.
+	 * Query: study (optional study ID or IDNO)
 	 */
 	public function export_get()
 	{
@@ -127,11 +130,17 @@ class Licensed_requests extends MY_REST_Controller
 				throw new AclAccessDeniedException('ACCESS-DENIED');
 			}
 
+			$study = trim((string) $this->input->get('study', true));
+
 			if ($scope === null) {
-				$rows = $this->Licensed_model->select_all();
+				$rows = $this->Licensed_model->select_all(null, 0, $study);
 			}
 			else {
-				$rows = $this->Licensed_model->admin_search_requests(50000, 0, array(), 'created', 'desc', $scope, null);
+				$rows = $this->Licensed_model->admin_search_requests(50000, 0, array('study' => $study), 'created', 'desc', $scope, null);
+			}
+
+			if (empty($rows)) {
+				$rows = 'No requests found';
 			}
 
 			$this->Licensed_model->export_to_csv($rows);

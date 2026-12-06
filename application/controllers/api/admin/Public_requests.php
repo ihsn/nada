@@ -26,7 +26,7 @@ class Public_requests extends MY_REST_Controller {
 	/**
 	 * GET /api/admin/public_requests/search
 	 *
-	 * Query: page, ps, keywords, date_from, date_to (Y-m-d), sort_by, sort_order
+	 * Query: page, ps, keywords, study (study ID or IDNO), date_from, date_to (Y-m-d), sort_by, sort_order
 	 */
 	public function search_get()
 	{
@@ -161,6 +161,7 @@ class Public_requests extends MY_REST_Controller {
 
 		$options = array(
 			'keywords'   => $this->input->get('keywords', true),
+			'study'      => $this->input->get('study', true),
 			'sort_by'    => $this->input->get('sort_by', true),
 			'sort_order' => $this->input->get('sort_order', true),
 			'date_from'  => 0,

@@ -31,7 +31,7 @@
 
     <v-card class="pa-4 mb-4" elevation="1">
       <v-row dense align="end" class="gy-4">
-        <v-col cols="12" md="4">
+        <v-col cols="12" md="3">
           <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">
             {{ t('search', 'Search') }}
           </div>
@@ -45,7 +45,21 @@
             @keyup.enter="applyFilters"
           />
         </v-col>
-        <v-col cols="12" sm="6" md="3">
+        <v-col cols="12" md="3">
+          <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">
+            {{ t('study_id_or_idno', 'Study ID or IDNO') }}
+          </div>
+          <v-text-field
+            v-model="study"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            @keyup.enter="applyFilters"
+            @click:clear="onStudyClear"
+          />
+        </v-col>
+        <v-col cols="12" sm="6" md="2">
           <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">
             {{ t('from', 'From') }}
           </div>
@@ -58,7 +72,7 @@
             clearable
           />
         </v-col>
-        <v-col cols="12" sm="6" md="3">
+        <v-col cols="12" sm="6" md="2">
           <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">
             {{ t('to', 'To') }}
           </div>
@@ -97,6 +111,15 @@
           <a :href="detailUrl(item.id)" class="text-primary text-decoration-none">
             {{ item.title || item.survey_title || `Request #${item.id}` }}
           </a>
+        </template>
+        <template #item.idno="{ item }">
+          <a
+            v-if="item.idno"
+            href="#"
+            class="text-primary text-decoration-none text-caption"
+            :title="t('filter_by_study', 'Filter by this study')"
+            @click.prevent="filterByStudy(item.idno)"
+          >{{ item.idno }}</a>
         </template>
         <template #item.abstract="{ item }">
           <span class="text-caption">{{ truncate(item.abstract, 120) }}</span>
@@ -141,6 +164,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { usePublicRequestsApi } from '../composables/usePublicRequestsApi';
 import { useI18n } from '@/shared/composables/useI18n';
 import { useAppConfig } from '@/shared/composables/useAppConfig';
@@ -148,6 +172,8 @@ import { useAppConfig } from '@/shared/composables/useAppConfig';
 defineOptions({ name: 'PublicRequestsListPage' });
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const { siteUrl } = useAppConfig();
 const { loading, search, exportUrl } = usePublicRequestsApi();
 
@@ -162,6 +188,7 @@ const rows = ref([]);
 const total = ref(0);
 const accessDenied = ref(false);
 const keywords = ref('');
+const study = ref(typeof route.query.study === 'string' ? route.query.study : '');
 const dateFrom = ref('');
 const dateTo = ref('');
 const page = ref(1);
@@ -173,6 +200,7 @@ const toast = ref({ open: false, message: '', color: 'error' });
 const headers = computed(() => [
   { title: 'ID', key: 'id', sortable: true, width: '72px' },
   { title: t('title', 'Title'), key: 'title', sortable: true },
+  { title: t('idno', 'IDNO'), key: 'idno', sortable: true },
   { title: t('username', 'User'), key: 'username', sortable: true },
   { title: t('organization', 'Organization'), key: 'company', sortable: false },
   { title: t('country', 'Country'), key: 'country', sortable: true },
@@ -189,6 +217,7 @@ const pageCount = computed(() => {
 const csvUrl = computed(() =>
   exportUrl({
     keywords: keywords.value || undefined,
+    study: studyParam(),
     date_from: dateFrom.value || undefined,
     date_to: dateTo.value || undefined,
   })
@@ -224,9 +253,35 @@ function detailUrl(id) {
   return `${siteBaseUrl.value}/admin/public_requests/${id}`;
 }
 
+function studyParam() {
+  const v = String(study.value || '').trim();
+  return v || undefined;
+}
+
+/** Keep ?study= in the URL so the filtered list can be bookmarked or linked to. */
+function syncStudyQuery() {
+  const v = studyParam();
+  if ((route.query.study || undefined) === v) return;
+  const query = { ...route.query };
+  if (v) query.study = v;
+  else delete query.study;
+  router.replace({ query });
+}
+
 function applyFilters() {
   page.value = 1;
+  syncStudyQuery();
   load();
+}
+
+function onStudyClear() {
+  study.value = '';
+  applyFilters();
+}
+
+function filterByStudy(idno) {
+  study.value = idno;
+  applyFilters();
 }
 
 function onPageSizeChange() {
@@ -242,6 +297,7 @@ async function load() {
       page: page.value,
       ps: pageSize.value,
       keywords: keywords.value || undefined,
+      study: studyParam(),
       date_from: dateFrom.value || undefined,
       date_to: dateTo.value || undefined,
       sort_by: sort.key,

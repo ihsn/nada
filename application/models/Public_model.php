@@ -264,10 +264,22 @@ class Public_model extends CI_Model {
 			$this->db->group_start();
 			$this->db->like('p.title', $keywords);
 			$this->db->or_like('s.title', $keywords);
+			$this->db->or_like('s.idno', $keywords);
 			$this->db->or_like('u.username', $keywords);
 			$this->db->or_like('u.email', $keywords);
 			$this->db->or_like('m.company', $keywords);
 			$this->db->or_like('m.country', $keywords);
+			$this->db->group_end();
+		}
+
+		// Exact study filter: numeric study ID or IDNO.
+		$study = isset($options['study']) ? trim((string) $options['study']) : '';
+		if ($study !== '') {
+			$this->db->group_start();
+			$this->db->where('s.idno', $study);
+			if (ctype_digit($study)) {
+				$this->db->or_where('s.id', (int) $study);
+			}
 			$this->db->group_end();
 		}
 
@@ -292,6 +304,7 @@ class Public_model extends CI_Model {
 			'posted'       => 'p.posted',
 			'username'     => 'u.username',
 			'survey_title' => 's.title',
+			'idno'         => 's.idno',
 			'country'      => 'm.country',
 		);
 		$key = isset($options['sort_by']) ? (string) $options['sort_by'] : 'posted';

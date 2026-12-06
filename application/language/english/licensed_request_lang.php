@@ -125,5 +125,7 @@ $lang['datasets_requested']="Dataset(s) requested";
 $lang['request_title']="Request title";
 $lang['download_microdata_and_resources']="Download Microdata and other related materials";
 
+$lang['study_id_or_idno']="Study ID or IDNO";
+
 /* End of file licensed_request_lang.php */
 /* Location: ./application/language/english/licensed_request_lang.php */

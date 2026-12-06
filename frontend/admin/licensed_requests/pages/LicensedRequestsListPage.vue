@@ -32,7 +32,7 @@
 
     <v-card class="pa-4 mb-4" elevation="1">
       <v-row dense align="end" class="gy-4">
-        <v-col cols="12" md="5">
+        <v-col cols="12" md="4">
           <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">{{ t('search', 'Search') }}</div>
           <v-text-field
             v-model="keywords"
@@ -44,7 +44,21 @@
             @keyup.enter="applyFilters"
           />
         </v-col>
-        <v-col cols="12" md="5">
+        <v-col cols="12" md="3">
+          <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">
+            {{ t('study_id_or_idno', 'Study ID or IDNO') }}
+          </div>
+          <v-text-field
+            v-model="study"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            @keyup.enter="applyFilters"
+            @click:clear="onStudyClear"
+          />
+        </v-col>
+        <v-col cols="12" md="3">
           <div class="text-body-2 font-weight-bold text-high-emphasis mb-1">{{ t('collection', 'Collection') }}</div>
           <v-select
             v-model="ownerRepo"
@@ -182,6 +196,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useLicensedRequestsApi } from '../composables/useLicensedRequestsApi';
 import { useI18n } from '@/shared/composables/useI18n';
 import { useAppConfig } from '@/shared/composables/useAppConfig';
@@ -189,13 +204,16 @@ import { useAppConfig } from '@/shared/composables/useAppConfig';
 defineOptions({ name: 'LicensedRequestsListPage' });
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const { siteUrl, apiBaseUrl } = useAppConfig();
 const { loading, search, fetchBootstrap, deleteRequests } = useLicensedRequestsApi();
 
 const siteBaseUrl = computed(() => String(siteUrl.value || '').replace(/\/$/, ''));
 const exportUrl = computed(() => {
   const base = String(apiBaseUrl.value || '').replace(/\/?$/, '/');
-  return `${base}export`;
+  const s = studyParam();
+  return `${base}export${s ? `?study=${encodeURIComponent(s)}` : ''}`;
 });
 
 const breadcrumbItems = computed(() => [
@@ -213,6 +231,7 @@ const rows = ref([]);
 const total = ref(0);
 const accessDenied = ref(false);
 const keywords = ref('');
+const study = ref(typeof route.query.study === 'string' ? route.query.study : '');
 const ownerRepo = ref('');
 const collectionItems = ref([]);
 const statusTab = ref('');
@@ -297,9 +316,30 @@ function onStatusTab() {
   load();
 }
 
+function studyParam() {
+  const v = String(study.value || '').trim();
+  return v || undefined;
+}
+
+/** Keep ?study= in the URL so the filtered list can be bookmarked or linked to. */
+function syncStudyQuery() {
+  const v = studyParam();
+  if ((route.query.study || undefined) === v) return;
+  const query = { ...route.query };
+  if (v) query.study = v;
+  else delete query.study;
+  router.replace({ query });
+}
+
 function applyFilters() {
   page.value = 1;
+  syncStudyQuery();
   load();
+}
+
+function onStudyClear() {
+  study.value = '';
+  applyFilters();
 }
 
 function onPageSizeChange() {
@@ -364,6 +404,7 @@ async function load() {
     ps: pageSize.value,
     keywords: keywords.value || undefined,
     status: statusTab.value || undefined,
+    study: studyParam(),
     owner_repo: ownerRepo.value || undefined,
     sort_by: sortKey,
     sort_order: sortOrder,

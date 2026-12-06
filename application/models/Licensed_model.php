@@ -658,12 +658,23 @@ class Licensed_model extends CI_Model {
 	 * Return all licensed requests
 	 * 
 	 */
-	function select_all($limit=null,$offset=0)
+	function select_all($limit=null,$offset=0,$study=null)
 	{
 		$this->db->select('users.username, users.email,surveys.id as survey_id, surveys.title as study_title, lic_requests.*');
 		$this->db->join('users', 'users.id = lic_requests.userid');
 		$this->db->join('survey_lic_requests', 'survey_lic_requests.request_id = lic_requests.id');
 		$this->db->join('surveys', 'surveys.id = survey_lic_requests.sid');
+
+		//optional: only rows for one study (IDNO or numeric ID)
+		$study = trim((string) $study);
+		if ($study !== '') {
+			$this->db->group_start();
+			$this->db->where('surveys.idno', $study);
+			if (ctype_digit($study)) {
+				$this->db->or_where('surveys.id', (int) $study);
+			}
+			$this->db->group_end();
+		}
 
 		if($limit>0){
 			$this->db->limit($limit, $offset);
@@ -900,11 +911,18 @@ class Licensed_model extends CI_Model {
 					continue;
 				}
 				if ($key === 'keywords') {
+					$like = $this->db->escape('%' . $value . '%');
 					$where[] = sprintf(
-						'(lic_requests.request_title like %s or users.username like %s)',
-						$this->db->escape('%' . $value . '%'),
-						$this->db->escape('%' . $value . '%')
+						'(lic_requests.request_title like %s or users.username like %s'
+						. ' or lic_requests.id IN (SELECT slrk.request_id FROM survey_lic_requests slrk'
+						. ' INNER JOIN surveys sk ON sk.id = slrk.sid WHERE sk.idno like %s))',
+						$like,
+						$like,
+						$like
 					);
+				}
+				elseif ($key === 'study') {
+					$where[] = $this->_admin_study_filter_sql($value);
 				}
 				elseif ($key === 'status' && array_key_exists($key, $db_fields)) {
 					$where[] = sprintf('%s like %s', $db_fields[$key], $this->db->escape('%' . $value . '%'));
@@ -966,11 +984,18 @@ class Licensed_model extends CI_Model {
 					continue;
 				}
 				if ($key === 'keywords') {
+					$like = $this->db->escape('%' . $value . '%');
 					$where[] = sprintf(
-						'(lic_requests.request_title like %s or users.username like %s)',
-						$this->db->escape('%' . $value . '%'),
-						$this->db->escape('%' . $value . '%')
+						'(lic_requests.request_title like %s or users.username like %s'
+						. ' or lic_requests.id IN (SELECT slrk.request_id FROM survey_lic_requests slrk'
+						. ' INNER JOIN surveys sk ON sk.id = slrk.sid WHERE sk.idno like %s))',
+						$like,
+						$like,
+						$like
 					);
+				}
+				elseif ($key === 'study') {
+					$where[] = $this->_admin_study_filter_sql($value);
 				}
 				elseif ($key === 'status' && array_key_exists($key, $db_fields)) {
 					$where[] = sprintf('%s like %s', $db_fields[$key], $this->db->escape('%' . $value . '%'));
@@ -1019,6 +1044,28 @@ class Licensed_model extends CI_Model {
 			)
 		)';
 		$this->db->where($sql, null, false);
+	}
+
+
+	/**
+	 * Requests that include a given study, matched exactly by IDNO or numeric study ID.
+	 *
+	 * @param string $study
+	 * @return string SQL condition on lic_requests.id
+	 */
+	protected function _admin_study_filter_sql($study)
+	{
+		$study = trim((string) $study);
+		$cond = 'st.idno = ' . $this->db->escape($study);
+		if (ctype_digit($study)) {
+			$cond .= ' OR st.id = ' . (int) $study;
+		}
+		return 'lic_requests.id IN (
+			SELECT slrs.request_id
+			FROM survey_lic_requests slrs
+			INNER JOIN surveys st ON st.id = slrs.sid
+			WHERE ' . $cond . '
+		)';
 	}
 
 
