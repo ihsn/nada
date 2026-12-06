@@ -722,6 +722,7 @@ class Catalog_browse_service {
 			'tabs' => $this->build_tabs($data),
 			'site' => $this->site_config_for_client(),
 			'enabled_filters' => $this->enabled_filters,
+			'facet_titles' => (object) $this->CI->Facet_model->custom_core_titles(),
 		);
 
 		$response['facet_mode'] = $this->facet_mode;

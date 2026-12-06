@@ -3,7 +3,7 @@
     <!-- Year -->
     <CatalogFacetBox
       v-if="facetEnabled('year') && facets?.years"
-      :title="t('filter_by_year', 'Year')"
+      :title="facetTitle('year', t('filter_by_year', 'Year'))"
       :selected-count="yearSelectedCount"
       @clear="clearYear"
     >
@@ -38,7 +38,7 @@
     <!-- Country -->
     <CatalogFacetBox
       v-if="facetEnabled('country') && countryItems.length"
-      :title="t('filter_by_country', 'Country')"
+      :title="facetTitle('country', t('filter_by_country', 'Country'))"
       :selected-count="countSelected(query.country)"
       @clear="clearFacet('country')"
     >
@@ -54,7 +54,7 @@
     <!-- Region -->
     <CatalogFacetBox
       v-if="facetEnabled('region') && regionItems.length"
-      :title="t('filter_by_region', 'Region')"
+      :title="facetTitle('region', t('filter_by_region', 'Region'))"
       :selected-count="countSelected(query.region)"
       @clear="clearFacet('region')"
     >
@@ -70,7 +70,7 @@
     <!-- Collection (central catalog only — matches legacy Catalog.php) -->
     <CatalogFacetBox
       v-if="facetEnabled('collection') && centralCatalog && collectionItems.length"
-      :title="t('filter_by_collection', 'Collection')"
+      :title="facetTitle('collection', t('filter_by_collection', 'Collection'))"
       :selected-count="countSelected(query.collection)"
       @clear="clearFacet('collection')"
     >
@@ -86,7 +86,7 @@
     <!-- Data type (all-tab sidebar only — matches legacy Catalog.php load_facets_html) -->
     <CatalogFacetBox
       v-if="facetEnabled('type') && showTypeFacet && typeItems.length"
-      :title="t('filter_by_type', 'Data type')"
+      :title="facetTitle('type', t('filter_by_type', 'Data type'))"
       :selected-count="countSelected(query.type)"
       @clear="clearFacet('type')"
     >
@@ -102,7 +102,7 @@
     <!-- Data access -->
     <CatalogFacetBox
       v-if="facetEnabled('dtype') && dtypeItems.length"
-      :title="t('filter_by_dtype', 'Data Access')"
+      :title="facetTitle('dtype', t('filter_by_dtype', 'Data Access'))"
       :selected-count="countSelected(query.dtype)"
       @clear="clearFacet('dtype')"
     >
@@ -118,7 +118,7 @@
     <!-- Classification -->
     <CatalogFacetBox
       v-if="facetEnabled('data_class') && dataClassItems.length"
-      :title="t('data_classification', 'Classification')"
+      :title="facetTitle('data_class', t('data_classification', 'Classification'))"
       :selected-count="countSelected(query.data_class)"
       @clear="clearFacet('data_class')"
     >
@@ -134,7 +134,7 @@
     <!-- Tags -->
     <CatalogFacetBox
       v-if="facetEnabled('tag') && tagItems.length"
-      :title="t('filter_by_tag', 'Tag')"
+      :title="facetTitle('tag', t('filter_by_tag', 'Tag'))"
       :selected-count="countSelected(query.tag)"
       @clear="clearFacet('tag')"
     >
@@ -150,7 +150,7 @@
     <!-- Dataset (timeseries database) -->
     <CatalogFacetBox
       v-if="facetEnabled('database') && databaseItems.length"
-      :title="t('filter_by_database', 'Dataset')"
+      :title="facetTitle('database', t('filter_by_database', 'Dataset'))"
       :selected-count="countSelected(query.database)"
       @clear="clearFacet('database')"
     >
@@ -198,12 +198,18 @@ const props = defineProps({
   query:          { type: Object, required: true },
   /** The tab's facets (server list). null: not known yet, show all; []: the tab shows no facets. */
   enabledFilters: { type: Array,  default: null },
+  /** Custom labels of system facets (admin > facets): name => title. */
+  facetTitles:    { type: Object, default: () => ({}) },
   /** True on central catalog (no active repository), like legacy !active_repo_id */
   centralCatalog: { type: Boolean, default: true },
 });
 const emit = defineEmits(['change']);
 
 const { t } = useI18n();
+
+function facetTitle(name, fallback) {
+  return props.facetTitles?.[name] || fallback;
+}
 
 function facetEnabled(name) {
   if (!Array.isArray(props.enabledFilters)) return true;

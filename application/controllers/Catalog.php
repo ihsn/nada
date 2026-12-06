@@ -177,6 +177,9 @@ class Catalog extends MY_Controller {
 	 */
 	private function load_facets_html()
 	{
+		// custom labels of the system facets (admin > facets); others keep the translated label
+		$core_titles = $this->Facet_model->custom_core_titles();
+
 		// Variable search: only years, collections, countries, license (dtype), dataset type
 		if ($this->input->get('view') === 'v') {
 			$v = array(
@@ -227,13 +230,15 @@ class Catalog extends MY_Controller {
 			array(
 				'items'=>$this->facets['tags'], 
 				'filter_id'=>'tag',
+				'title'=>isset($core_titles['tag']) ? $core_titles['tag'] : null,
 				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'tag')
 			),true);
 			
 		$filters['year']=$this->load->view('search/filter_years',
 			array(
 				'years'=>$this->facets['years'],
-				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'year')
+				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'year'),
+				'title'=>isset($core_titles['year']) ? $core_titles['year'] : null
 			),true);
 		
 		if(!isset($this->active_repo_id)){
@@ -241,6 +246,7 @@ class Catalog extends MY_Controller {
 			array(
 				'items'=>$this->facets['repositories'], 
 				'filter_id'=>'collection',
+				'title'=>isset($core_titles['collection']) ? $core_titles['collection'] : null,
 				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'collection')
 			),true);
 		}
@@ -250,6 +256,7 @@ class Catalog extends MY_Controller {
 			array(
 				'items'=>$this->facets['regions'], 
 				'filter_id'=>'region',
+				'title'=>isset($core_titles['region']) ? $core_titles['region'] : null,
 				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'region')
 			),true);
 
@@ -258,6 +265,7 @@ class Catalog extends MY_Controller {
 			array(
 				'items'=>$this->facets['data_class'], 
 				'filter_id'=>'data_class',
+				'title'=>isset($core_titles['data_class']) ? $core_titles['data_class'] : null,
 				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'data_class')
 			),true);
 
@@ -268,6 +276,7 @@ class Catalog extends MY_Controller {
 			array(
 				'items'=>$this->facets['da_types'], 
 				'filter_id'=>'dtype',
+				'title'=>isset($core_titles['dtype']) ? $core_titles['dtype'] : null,
 				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'dtype')
 			),true);	
 		
@@ -277,6 +286,7 @@ class Catalog extends MY_Controller {
 			array(
 				'items'=>$this->facets['countries'], 
 				'filter_id'=>'country',
+				'title'=>isset($core_titles['country']) ? $core_titles['country'] : null,
 				'is_enabled'=>$this->is_facet_enabled($this->active_tab,'country')
 			),true);
 		
@@ -286,7 +296,8 @@ class Catalog extends MY_Controller {
 				$filters['data_type']=$this->load->view('search/facet', 
 				array(
 					'items'=>$this->facets['types'], 
-					'filter_id'=>'type'
+					'filter_id'=>'type',
+					'title'=>isset($core_titles['type']) ? $core_titles['type'] : null
 				),true);
 			}
 		}

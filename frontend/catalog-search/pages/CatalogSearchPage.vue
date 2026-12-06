@@ -56,6 +56,7 @@
               :facets="facets"
               :query="query"
               :enabled-filters="enabledFilters"
+              :facet-titles="facetTitles"
               :central-catalog="!activeRepoInfo"
               @change="resetPage"
             />
@@ -255,6 +256,7 @@
             :facets="facets"
             :query="query"
             :enabled-filters="enabledFilters"
+              :facet-titles="facetTitles"
             :central-catalog="!activeRepoInfo"
             @change="resetPage"
           />
@@ -309,7 +311,7 @@ const { count: compareCartCount } = useVariableCompareCart();
 
 const {
   query, results, facets, tabs, site, semanticDebug,
-  enabledFilters, relatedCollections,
+  enabledFilters, facetTitles, relatedCollections,
   loading, error, showTypeTabs, hasSearched, pagingNotice,
   activeFilters, isVariableView, showVariableToggle,
   resetPage, goToPage, goToCursor, setSort, setPageSize, setImageView, clearFilter, clearFilterValue, clearAllFilters, setSearchView,

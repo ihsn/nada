@@ -53,6 +53,38 @@ class Facet_model extends CI_Model {
 		return array_keys($this->ordering_type_codes());
 	}
 
+	/** System facet titles as installed (install/schema.*.sql). The catalog translates these; any other title is a custom label. */
+	const CORE_DEFAULT_TITLES = array(
+		'year'       => 'Years',
+		'data_class' => 'Data classifications',
+		'dtype'      => 'License',
+		'country'    => 'Countries',
+		'region'     => 'Regions',
+		'collection' => 'Collections',
+		'type'       => 'Data types',
+		'tag'        => 'Tags',
+		'database'   => 'Dataset',
+	);
+
+	/**
+	 * Custom labels of the system facets: name => title, for those whose title was changed from
+	 * the installed default. A system facet left out keeps its translated catalog label.
+	 *
+	 * @return array<string, string>
+	 */
+	function custom_core_titles()
+	{
+		$out = array();
+		foreach ($this->select_all('core') as $name => $row) {
+			$title = trim((string) $row['title']);
+			if ($title === '' || (isset(self::CORE_DEFAULT_TITLES[$name]) && $title === self::CORE_DEFAULT_TITLES[$name])) {
+				continue;
+			}
+			$out[$name] = $title;
+		}
+		return $out;
+	}
+
 	/**
 	 * Names of the system (core) facets, as rows of the facets table (facet_type core).
 	 *

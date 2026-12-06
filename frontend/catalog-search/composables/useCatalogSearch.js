@@ -72,6 +72,7 @@ export function useCatalogSearch() {
   const facets             = ref(null);
   const tabs               = ref(null);
   const site               = ref(null);
+  const facetTitles        = ref({});   // custom labels of system facets: name => title
   const enabledFilters     = ref(null); // null until the server sends the tab's list; [] = no facets
   const relatedCollections = ref({});
   const loading            = ref(false);
@@ -163,6 +164,7 @@ export function useCatalogSearch() {
       tag: t('filter_by_tag', 'Tag'),
       collection: t('filter_by_collection', 'Collection'),
     };
+    Object.assign(fieldLabels, facetTitles.value || {});
 
     for (const key of FILTER_KEYS) {
       if (key === 'from' || key === 'to') continue;
@@ -198,7 +200,7 @@ export function useCatalogSearch() {
       out.push({
         key: 'year',
         chipKey: 'year',
-        label: t('filter_by_year', 'Year'),
+        label: facetTitles.value?.year || t('filter_by_year', 'Year'),
         value: [query.from, query.to].filter(Boolean).join('–'),
         isYear: true,
         rawId: null,
@@ -329,6 +331,10 @@ export function useCatalogSearch() {
       cachedFacetsContextKey = json.facet_mode === 'dynamic'
         ? null
         : facetsContextKey(activeRepo.value, query.tab_type);
+    }
+
+    if (json.facet_titles && typeof json.facet_titles === 'object') {
+      facetTitles.value = json.facet_titles;
     }
 
     if (Array.isArray(json.enabled_filters)) {
@@ -498,7 +504,7 @@ export function useCatalogSearch() {
 
   return {
     query, results, searchType, facets, tabs, site, semanticDebug,
-    enabledFilters, relatedCollections,
+    enabledFilters, facetTitles, relatedCollections,
     loading, error, showTypeTabs, hasSearched, pagingNotice,
     hasActiveFilters, activeFilters, isVariableView, showVariableToggle,
     resetPage, goToPage, goToCursor, setSort, setPageSize, setImageView, clearFilter, clearFilterValue, clearAllFilters, setSearchView,
