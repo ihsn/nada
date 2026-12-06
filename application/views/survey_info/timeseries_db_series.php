@@ -1,6 +1,6 @@
 <?php
 /**
- * Timeseries-database detail page — "Related Indicators" tab.
+ * Timeseries-database detail page — "Indicators" tab.
  *
  * Variables:
  *   $series    array  paginated rows (id, idno, title, nation, year_start, year_end,
@@ -81,6 +81,13 @@ function ts_url($base, $page, $view) {
     padding-top: 8px;
     font-size: 12px;
     color: #666;
+}
+.ts-survey-row .study-thumbnail {
+    width: 120px;
+    max-height: 120px;
+    object-fit: cover;
+    border: 1px solid #e5e5e5;
+    border-radius: 4px;
 }
 /* List view */
 .ts-list-table td {
