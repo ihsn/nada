@@ -123,6 +123,15 @@
             </span>
             <v-spacer />
             <v-btn
+              variant="outlined"
+              prepend-icon="mdi-content-copy"
+              :disabled="!emptyVisibleCount"
+              @click="fillEmptyWithSource"
+            >
+              {{ t('translate_fill_empty_with_source', 'Copy source text to empty fields') }}
+              ({{ emptyVisibleCount }})
+            </v-btn>
+            <v-btn
               v-if="hasUserdata"
               variant="text"
               color="warning"
@@ -287,6 +296,31 @@ const visibleEntries = computed(() => {
 
 function isMissing(row) {
   return (draft[row.key] ?? '') === '';
+}
+
+// Rows shown by the current filters whose translation box is empty and
+// that have source text to copy.
+const emptyVisibleRows = computed(() =>
+  visibleEntries.value.filter((row) => isMissing(row) && (row.english ?? '') !== '')
+);
+const emptyVisibleCount = computed(() => emptyVisibleRows.value.length);
+
+// Fill the empty boxes with the source text shown above them. Nothing is
+// written to disk until the user clicks Save.
+function fillEmptyWithSource() {
+  const rows = emptyVisibleRows.value;
+  if (!rows.length) return;
+  for (const row of rows) {
+    draft[row.key] = row.english;
+  }
+  dirty.value = true;
+  showToast(
+    t(
+      'translate_filled_with_source',
+      '%d empty fields filled with the source text. Click Save to keep them.',
+      rows.length
+    )
+  );
 }
 
 function markDirty() {
