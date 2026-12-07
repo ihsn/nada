@@ -29,6 +29,20 @@ $config['indicator_timeseries_chart_max_raw_rows'] = 5000;
 $config['indicator_timeseries_export_max_rows'] = 10000;
 
 /*
+| Filter lists that narrow to the current selection (GET …/filter-options with from/to/d[…]/c[…]).
+| Each filter shows how many observations each code has given the other selections; codes with
+| none are greyed out. Counts come from MongoDB, one grouping query per filter, so:
+|   - indicators with more observations than max_rows keep the static lists (0 = no limit);
+|   - max_time_ms is the total time allowed per request; filters not counted by then stay static;
+|   - results are cached per indicator + selection for cache_ttl seconds, and dropped when the
+|     indicator's data is re-imported.
+*/
+$config['indicator_timeseries_contextual_filters']             = true;
+$config['indicator_timeseries_contextual_filters_max_rows']    = 1000000;
+$config['indicator_timeseries_contextual_filters_max_time_ms'] = 1500;
+$config['indicator_timeseries_contextual_filters_cache_ttl']   = 3600;
+
+/*
 |--------------------------------------------------------------------------
 | CSV import → study folder + resources row
 |--------------------------------------------------------------------------

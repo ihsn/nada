@@ -95,6 +95,8 @@
                   :value="opt.value"
                   density="compact"
                   class="freq-radio-item"
+                  :class="{ 'freq-radio-item--empty': opt.matchCount === 0 }"
+                  :title="opt.matchCount === 0 ? 'No data for the other selected filters' : undefined"
                 />
               </v-radio-group>
             </div>
@@ -384,5 +386,11 @@ function setFacetSearch(name, value) {
 
 .freq-radio-item :deep(.v-selection-control) {
   min-height: 32px;
+}
+
+/* No observations for this frequency under the other selected filters (still selectable). */
+.freq-radio-item--empty :deep(.v-label) {
+  color: rgba(var(--v-theme-on-surface), 0.38);
+  opacity: 1;
 }
 </style>

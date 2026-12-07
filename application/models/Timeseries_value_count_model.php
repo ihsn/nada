@@ -66,6 +66,11 @@ class Timeseries_value_count_model extends CI_Model {
 			throw new Exception('Failed to replace timeseries value counts');
 		}
 		$this->db->trans_commit();
+
+		// The data changed: drop cached filter lists narrowed to a selection.
+		$this->load->library('Timeseries_facet_counts');
+		$this->timeseries_facet_counts->invalidate($sid);
+
 		return $inserted;
 	}
 

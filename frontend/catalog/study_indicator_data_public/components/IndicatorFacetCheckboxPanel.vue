@@ -51,6 +51,8 @@
             v-for="opt in filteredItems"
             :key="componentName + '-' + opt.value"
             class="facet-checkbox-row py-0"
+            :class="{ 'facet-checkbox-row--empty': opt.matchCount === 0 }"
+            :title="opt.matchCount === 0 ? 'No data for the other selected filters' : undefined"
             @click="onToggle(opt.value)"
           >
             <template #prepend>
@@ -66,6 +68,9 @@
             <v-list-item-title class="facet-checkbox-item-title text-wrap">
               {{ opt.title }}
             </v-list-item-title>
+            <template v-if="typeof opt.matchCount === 'number'" #append>
+              <span class="facet-checkbox-count">{{ formatCount(opt.matchCount) }}</span>
+            </template>
           </v-list-item>
         </v-list>
         <p v-if="!filteredItems.length" class="facet-checkbox-empty text-medium-emphasis mb-0">
@@ -186,6 +191,12 @@ function onDeselectAll() {
   deselectAllVisible(props.selection, props.componentName, props.items, map);
 }
 
+const countFormat = new Intl.NumberFormat();
+
+function formatCount(n) {
+  return countFormat.format(n);
+}
+
 function onComboboxInput(val) {
   if (!Array.isArray(props.selection)) return;
   props.selection.splice(0, props.selection.length, ...(Array.isArray(val) ? val.map(String) : []));
@@ -284,6 +295,19 @@ function onComboboxInput(val) {
 
 .facet-checkbox-control {
   flex: none;
+}
+
+.facet-checkbox-count {
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  padding-inline: 0.5rem 0.25rem;
+}
+
+/* No observations for this value under the other selected filters (still selectable). */
+.facet-checkbox-row--empty .facet-checkbox-item-title,
+.facet-checkbox-row--empty .facet-checkbox-count {
+  color: rgba(var(--v-theme-on-surface), 0.38);
 }
 
 .facet-checkbox-control :deep(.v-selection-control) {

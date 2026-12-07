@@ -2606,6 +2606,43 @@ class Timeseries_mongo_model extends CI_Model {
 	}
 
 	/**
+	 * Observation counts per code of one component, among the rows matching $filter.
+	 * Used for filter lists that narrow to the current selection (see Timeseries_facet_counts).
+	 *
+	 * @param int    $dsd_id
+	 * @param array  $filter         Mongo filter from build_observation_query_filter()
+	 * @param string $component_name DSD component name
+	 * @param int    $max_time_ms    Server-side time limit (0 = none)
+	 * @return array<string,int> code => observation count
+	 * @throws \MongoDB\Driver\Exception\ExecutionTimeoutException when $max_time_ms is exceeded
+	 */
+	public function count_codes_for_component($dsd_id, array $filter, $component_name, $max_time_ms = 0)
+	{
+		$component_name = trim((string) $component_name);
+		if (!preg_match('/^[A-Za-z0-9_]+$/', $component_name)) {
+			throw new InvalidArgumentException("Invalid component name for code counts: {$component_name}");
+		}
+		$pipeline = [
+			['$match' => $filter],
+			['$group' => ['_id' => '$' . $component_name, 'count' => ['$sum' => 1]]],
+		];
+		$options = [];
+		if ((int) $max_time_ms > 0) {
+			$options['maxTimeMS'] = (int) $max_time_ms;
+		}
+
+		$out = [];
+		foreach ($this->get_collection($dsd_id)->aggregate($pipeline, $options) as $row) {
+			$code = $this->_value_count_code_string(isset($row['_id']) ? $row['_id'] : null);
+			if ($code === null) {
+				continue;
+			}
+			$out[$code] = (isset($out[$code]) ? $out[$code] : 0) + (int) $row['count'];
+		}
+		return $out;
+	}
+
+	/**
 	 * Normalize observation value to a stable code string.
 	 *
 	 * @param mixed $value

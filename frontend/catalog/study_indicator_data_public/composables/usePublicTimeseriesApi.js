@@ -75,10 +75,16 @@ export function usePublicTimeseriesApi(studyIdno) {
     return data.result ?? null;
   }
 
-  async function fetchFilterOptions() {
-    const { data } = await axios.get(`${dataPath()}/filter-options`, {
-      params: noCacheParams(),
-    });
+  /**
+   * Observed codes per filter. With filters, each filter also says whether it narrowed to the
+   * selection (`contextual`) and each option carries `match_count` (see Timeseries_facet_counts).
+   *
+   * @param {ObservationFilters} [filters]
+   */
+  async function fetchFilterOptions(filters) {
+    const params = noCacheParams({});
+    mergeObservationFiltersIntoParams(params, filters);
+    const { data } = await axios.get(`${dataPath()}/filter-options`, { params });
     if (data.status !== 'success') throw new Error(data.message || 'Filter options request failed');
     return data.result ?? { filters: [] };
   }
@@ -229,6 +235,8 @@ export function usePublicTimeseriesApi(studyIdno) {
     dataPath,
     fetchSchema: () => wrap(fetchSchema()),
     fetchFilterOptions: () => wrap(fetchFilterOptions()),
+    /** Filter options narrowed to a selection. Does not toggle global `loading`. */
+    fetchContextualFilterOptions: (filters) => fetchFilterOptions(filters),
     fetchObservationCount: (filters) => wrap(fetchObservationCount(filters)),
     /** Does not toggle global `loading` (catalog page uses local chartLoading). */
     fetchChartData,

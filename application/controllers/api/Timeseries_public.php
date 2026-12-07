@@ -401,6 +401,12 @@ class Timeseries_public extends MY_REST_Controller {
 	 * Returns observed-only code options per codelist-backed component.
 	 * Options are ordered by codelist_item.sort_order (missing DB rows last), then label.
 	 * Each option includes sort_order (int from codelist_item, or null if the observed code has no codelist row).
+	 *
+	 * With observation filters (from, to, d[…], c[…], as for GET .../data), the lists narrow to the
+	 * selection: each filter gains `contextual`; when true, each option gains `match_count`, the
+	 * observations with that code that match every other filter (its own selection is ignored).
+	 * result.contextual = {applied, reason}; reason is disabled, too_large or timeout when some or
+	 * all lists stayed static. See Timeseries_facet_counts.
 	 */
 	public function data_filter_options_get($idno = null)
 	{
@@ -413,14 +419,30 @@ class Timeseries_public extends MY_REST_Controller {
 				$ctx['components']
 			);
 
+			$result = [
+				'sid' => (int) $ctx['sid'],
+				'idno' => $ctx['idno'],
+				'dsd_id' => (int) $ctx['dsd_id'],
+				'filters' => $filters,
+			];
+
+			$query = (array) $this->input->get();
+			$this->load->library('Timeseries_facet_counts');
+			if (Timeseries_facet_counts::query_has_filters($query)) {
+				$narrowed = $this->timeseries_facet_counts->apply(
+					$filters,
+					(int) $ctx['sid'],
+					(int) $ctx['dsd_id'],
+					$ctx['components'],
+					$query
+				);
+				$result['filters'] = $narrowed['filters'];
+				$result['contextual'] = $narrowed['contextual'];
+			}
+
 			$this->set_response([
 				'status' => 'success',
-				'result' => [
-					'sid' => (int) $ctx['sid'],
-					'idno' => $ctx['idno'],
-					'dsd_id' => (int) $ctx['dsd_id'],
-					'filters' => $filters,
-				],
+				'result' => $result,
 			], REST_Controller::HTTP_OK);
 		} catch (Exception $e) {
 			$this->_error_response($e);

@@ -394,6 +394,7 @@ import {
 } from '@/shared/timeseries/indicatorNotes.js';
 import { usePublicTimeseriesApi } from '../composables/usePublicTimeseriesApi';
 import IndicatorFilterSidebar from '../components/IndicatorFilterSidebar.vue';
+import { useContextualFacetCounts } from '../composables/useContextualFacetCounts.js';
 import IndicatorTimeFilterPanel from '../components/IndicatorTimeFilterPanel.vue';
 import { resolveTimeBoundsYears } from '@/shared/timeseries/indicatorTimeFilterUtils.js';
 import {
@@ -413,7 +414,8 @@ const studyIdno = computed(() => String(config.value?.studyIdno ?? '').trim());
 const studySid = computed(() => config.value?.studySid ?? '');
 /** Catalog study title from window.APP_CONFIG (server-rendered); used as the chart title. */
 const studyTitle = computed(() => String(config.value?.studyTitle ?? '').trim());
-const { fetchSchema, fetchFilterOptions, fetchObservationCount, fetchChartData } = usePublicTimeseriesApi(studyIdno);
+const { fetchSchema, fetchFilterOptions, fetchContextualFilterOptions, fetchObservationCount, fetchChartData } =
+  usePublicTimeseriesApi(studyIdno);
 
 const MAX_SERIES = 16;
 /** Single-period bar charts: categories shown before truncating (bars stay readable well past MAX_SERIES). */
@@ -2379,6 +2381,15 @@ const debouncedAutoApply = debounce(() => {
   void applyFiltersInternal();
 }, 320);
 
+/** Filter lists narrow to the selection: values with no data under the other filters are greyed out. */
+const { refresh: refreshFacetCounts } = useContextualFacetCounts({
+  fetchContextualFilterOptions,
+  codelistSelectItems,
+  buildFilters: buildApiFiltersFromDraft,
+  snapshot: filterDraftSnapshot,
+  isReady: () => !pageLoading.value && Boolean(schema.value) && Boolean(studyIdno.value),
+});
+
 async function onApplyFilters() {
   debouncedAutoApply.cancel();
   await applyFiltersInternal();
@@ -2405,6 +2416,7 @@ async function loadAll() {
     applyDefaultChartFiltersIfBlank();
     ensureSingleOptionFacetDrafts();
     syncChartFilterExpandedPanelsOpen();
+    void refreshFacetCounts();
     if (catalogSliceRequired.value) {
       if (catalogSliceSelectionComplete.value) {
         activeFilters.value = buildApiFiltersFromDraft();

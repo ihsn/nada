@@ -307,6 +307,7 @@ import {
   urlHasTableLayoutParams,
 } from '@/shared/timeseries/tableLayoutQueryParams.js';
 import IndicatorFilterSidebar from '../components/IndicatorFilterSidebar.vue';
+import { useContextualFacetCounts } from '../composables/useContextualFacetCounts.js';
 import IndicatorTimeFilterPanel from '../components/IndicatorTimeFilterPanel.vue';
 import IndicatorTableLayoutPanel from '../components/IndicatorTableLayoutPanel.vue';
 import IndicatorPivotTable from '../components/IndicatorPivotTable.vue';
@@ -323,7 +324,14 @@ const studySid = computed(() => config.value?.studySid ?? 0);
 const siteUrl = computed(() => String(config.value?.siteUrl || '').trim());
 const isIndicatorEmbed = computed(() => !!config.value?.indicatorEmbed);
 
-const { fetchSchema, fetchFilterOptions, fetchObservationCount, fetchChartData, dataPath } = usePublicTimeseriesApi(studyIdno);
+const {
+  fetchSchema,
+  fetchFilterOptions,
+  fetchContextualFilterOptions,
+  fetchObservationCount,
+  fetchChartData,
+  dataPath,
+} = usePublicTimeseriesApi(studyIdno);
 
 const CHART_API_LIMIT = 5000;
 
@@ -903,6 +911,7 @@ async function loadAll() {
     await loadCodelistsForSchema();
     applyTableQueryFromUrl();
     await bootstrapTableOnLoad();
+    void refreshFacetCounts();
   } catch (e) {
     fatalError.value = e?.response?.data?.message || e?.message || 'Could not load indicator data.';
     schema.value = null;
@@ -944,6 +953,15 @@ const debouncedAutoApply = debounce(async () => {
     setMessage(e?.response?.data?.message || e?.message || 'Could not apply filters.', 'warning');
   }
 }, 320);
+
+/** Filter lists narrow to the selection: values with no data under the other filters are greyed out. */
+const { refresh: refreshFacetCounts } = useContextualFacetCounts({
+  fetchContextualFilterOptions,
+  codelistSelectItems,
+  buildFilters: buildApiFiltersFromDraft,
+  snapshot: filterDraftSnapshot,
+  isReady: () => !urlSyncSuspended.value && !pageLoading.value && Boolean(schema.value),
+});
 
 watch(
   () => filterDraftSnapshot(),
