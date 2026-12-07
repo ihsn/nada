@@ -1185,7 +1185,7 @@
     ]
   },
   "admin/collections/main.js": {
-    "file": "assets/admin/admin_collections-CVoYeQz7.js",
+    "file": "assets/admin/admin_collections-DoKCIrB9.js",
     "name": "admin_collections",
     "src": "admin/collections/main.js",
     "isEntry": true,
@@ -1226,7 +1226,7 @@
       "_VSheet-DgWsX8uD.js"
     ],
     "css": [
-      "assets/admin/admin_collections-CShWRkxA.css"
+      "assets/admin/admin_collections-RpMzJBrw.css"
     ]
   },
   "admin/countries/main.js": {

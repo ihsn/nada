@@ -165,7 +165,7 @@ onMounted(async () => {
         form.long_text = collection.long_text || '';
         form.thumbnail = collection.thumbnail || '';
         form.weight = collection.weight ?? 0;
-        form.section = collection.section ?? 0;
+        form.section = Number(collection.section) || 0;
         form.ispublished = collection.ispublished ?? 0;
       } catch {
         error.value = 'Failed to load collection.';

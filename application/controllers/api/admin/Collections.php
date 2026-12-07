@@ -380,6 +380,7 @@ class Collections extends MY_REST_Controller
 				'long_text'=>$repo['long_text'],
 				'thumbnail'=>$repo['thumbnail'],
 				'weight'=>$repo['weight'],
+				'section'=>isset($repo['section']) ? (int)$repo['section'] : 0,
 				'ispublished'=>$repo['ispublished'],
 				'can_manage_access' => $this->acl_manager->user_has_access(
 					'collection',

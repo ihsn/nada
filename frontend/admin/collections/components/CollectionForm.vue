@@ -143,7 +143,7 @@ const { baseUrl } = useAppConfig();
 // Section items for dropdown: [{label, value}]
 const sectionItems = computed(() => [
   { label: 'None', value: 0 },
-  ...props.sections.map(s => ({ label: s.title, value: s.id })),
+  ...props.sections.map(s => ({ label: s.title, value: Number(s.id) })),
 ]);
 
 // Thumbnail preview — file takes priority over stored path
