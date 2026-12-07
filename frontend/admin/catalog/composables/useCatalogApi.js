@@ -242,10 +242,57 @@ export function useCatalogApi() {
     return data;
   }
 
+  /**
+   * GET api/admin/catalog/{id}/collections?id_format=id
+   * Returns { owner, linked } — owner collection idno and the other collections the study is linked to.
+   * @param {number|string} id - surveys.id
+   */
+  async function getStudyCollections(id) {
+    if (id == null || id === '') throw new Error('id required');
+    const base = apiBaseUrl.value || '';
+    const { data } = await axios.get(`${base}${encodeURIComponent(String(id))}/collections`, {
+      params: { id_format: 'id' },
+      withCredentials: true,
+    });
+    if (data.status !== 'success') throw new Error(data.message || 'Failed to load study collections');
+    const rows = Array.isArray(data.datasets) ? data.datasets : [];
+    const owner = String(rows[0]?.collection_owner || '').toLowerCase();
+    const linked = [...new Set(
+      rows
+        .map((r) => String(r.linked_collection || '').toLowerCase())
+        .filter((rid) => rid !== '' && rid !== owner)
+    )];
+    return { owner, linked };
+  }
+
+  /**
+   * POST api/admin/catalog/{id}/collections?id_format=id
+   * @param {number|string} id - surveys.id
+   * @param {string[]} linkCollections - collection idnos
+   * @param {'update'|'replace'} mode - update adds to existing links; replace sets the full list
+   */
+  async function setStudyCollections(id, linkCollections, mode = 'update') {
+    if (id == null || id === '') throw new Error('id required');
+    const base = apiBaseUrl.value || '';
+    const { data } = await axios.post(
+      `${base}${encodeURIComponent(String(id))}/collections`,
+      { link_collections: linkCollections, mode },
+      {
+        params: { id_format: 'id' },
+        withCredentials: true,
+        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+      }
+    );
+    if (data.status !== 'success') throw new Error(data.message || 'Failed to update study collections');
+    return data;
+  }
+
   return {
     loading,
     error,
     search,
+    getStudyCollections,
+    setStudyCollections,
     fetchFilterOptions,
     updateOptions,
     deleteStudy,

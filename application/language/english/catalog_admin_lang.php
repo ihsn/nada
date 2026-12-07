@@ -262,6 +262,13 @@ $lang['batch_processing']='Processing…';
 $lang['confirm_set_study_status']='Set this study to %s?';
 $lang['search_placeholder']='Search %s...';
 
+$lang['manage_study_collections']="Add or remove from collection";
+$lang['add_to_collection']="Add to collection";
+$lang['remove_study_from_collection']="Remove from collection";
+$lang['collection_link_owner_note']="This does not change the owner collection. Use Transfer owner for that.";
+$lang['collection_link_failed']="Could not update collections for the selected studies.";
+$lang['collection_link_skipped']="%s of %s skipped: nothing to change.";
+
 
 /* End of file catalog_admin_lang.php */
 /* Location: ./application/language/english/catalog_admin_lang.php */

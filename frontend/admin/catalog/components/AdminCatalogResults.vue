@@ -53,6 +53,10 @@
               <template #prepend><v-icon size="small" color="primary">mdi-transfer-right</v-icon></template>
               <v-list-item-title class="text-caption">{{ t('transfer_ownership') }}</v-list-item-title>
             </v-list-item>
+            <v-list-item @click="batchAction('collections')">
+              <template #prepend><v-icon size="small" color="primary">mdi-folder-plus-outline</v-icon></template>
+              <v-list-item-title class="text-caption">{{ t('manage_study_collections', 'Add or remove from collection') }}</v-list-item-title>
+            </v-list-item>
           </v-list>
         </v-menu>
       </v-col>
@@ -189,6 +193,10 @@
                   <template #prepend><v-icon size="small" color="primary">mdi-transfer-right</v-icon></template>
                   <v-list-item-title class="text-caption">{{ t('transfer_ownership') }}</v-list-item-title>
                 </v-list-item>
+                <v-list-item @click="openCollectionLink([study])">
+                  <template #prepend><v-icon size="small" color="primary">mdi-folder-plus-outline</v-icon></template>
+                  <v-list-item-title class="text-caption">{{ t('manage_study_collections', 'Add or remove from collection') }}</v-list-item-title>
+                </v-list-item>
                 <v-list-item @click="onDeleteStudy(study)">
                   <template #prepend><v-icon size="small" color="error">mdi-delete</v-icon></template>
                   <v-list-item-title class="text-caption">{{ t('delete_study') }}</v-list-item-title>
@@ -205,6 +213,12 @@
       v-model="transferDialog"
       :studies="transferStudies"
       @transferred="onTransferred"
+    />
+
+    <CollectionLinkDialog
+      v-model="collectionLinkDialog"
+      :studies="collectionLinkStudies"
+      @done="onCollectionLinkDone"
     />
 
     <div class="admin-catalog-results-footer">
@@ -259,6 +273,7 @@ import { useCatalogApi } from '../composables/useCatalogApi';
 import { useI18n } from '@/shared/composables/useI18n';
 import $dialog from '@/shared/composables/dialog';
 import TransferOwnershipDialog from './TransferOwnershipDialog.vue';
+import CollectionLinkDialog from './CollectionLinkDialog.vue';
 
 defineOptions({ name: 'AdminCatalogResults' });
 
@@ -282,6 +297,8 @@ const publishLoading = ref(null);
 const batchProcessing = ref(false);
 const transferDialog = ref(false);
 const transferStudies = ref([]);
+const collectionLinkDialog = ref(false);
+const collectionLinkStudies = ref([]);
 
 const sortOptions = [
   { label: t('sort_title_asc'), value: 'title_asc' },
@@ -444,6 +461,11 @@ async function batchAction(action) {
     return;
   }
 
+  if (action === 'collections') {
+    openCollectionLink(studies);
+    return;
+  }
+
   const confirmed = await $dialog.confirm({
     title: t('confirm'),
     message: t('confirm_message'),
@@ -517,6 +539,43 @@ async function onTransferred(result) {
         result.failed,
         result.total
       ),
+    });
+  }
+}
+
+function openCollectionLink(studies) {
+  collectionLinkStudies.value = (studies || [])
+    .filter((s) => s?.id != null && s.id !== '')
+    .map((s) => ({ id: s.id, title: s.title || String(s.id) }));
+  if (!collectionLinkStudies.value.length) return;
+  collectionLinkDialog.value = true;
+}
+
+async function onCollectionLinkDone(result) {
+  selected.value = [];
+  emit('refresh');
+  if (!result) return;
+  const lines = [];
+  if (result.skipped > 0) {
+    lines.push(t(
+      'collection_link_skipped',
+      '%s of %s skipped: nothing to change.',
+      result.skipped,
+      result.total
+    ));
+  }
+  if (result.failed > 0) {
+    lines.push(t(
+      'batch_failed_count',
+      `${result.failed} of ${result.total} failed. Check the console for details.`,
+      result.failed,
+      result.total
+    ));
+  }
+  if (lines.length) {
+    await $dialog.alert({
+      title: result.failed > 0 ? t('partially_completed') : t('done', 'Done'),
+      message: lines.join(' '),
     });
   }
 }
