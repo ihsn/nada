@@ -106,32 +106,54 @@ class Dataset_timeseriesdb_model extends Dataset_model {
         $output['year_start']=0;
         $output['year_end']=0;
 
+        // authoring_entity as "Name (Affiliation)"; affiliation omitted when empty or same as name
         $authors=(array)$this->get_array_nested_value($options,'database_description/authoring_entity');
         if (count($authors)>0){
             $author_names=array();
             foreach($authors as $author){
-                if(isset($author['name']) && trim((string)$author['name'])!==''){
-                    $author_names[]=trim((string)$author['name']);
+                if(!is_array($author) || !isset($author['name']) || trim((string)$author['name'])===''){
+                    continue;
                 }
+                $name=trim((string)$author['name']);
+                $affiliation=isset($author['affiliation']) ? trim((string)$author['affiliation']) : '';
+                if ($affiliation!=='' && strcasecmp($affiliation,$name)!==0){
+                    $name.=' ('.$affiliation.')';
+                }
+                $author_names[]=$name;
             }
-            $output['authoring_entity']=implode(", ",$author_names);
+            $output['authoring_entity']=implode(", ",array_values(array_unique($author_names)));
         }
 
-        // nation/nations from database_description.ref_country[].name
-        $ref_countries=(array)$this->get_array_nested_value($options,'database_description/ref_country');
-        if (count($ref_countries)>0){
-            $country_names=array();
-            foreach($ref_countries as $country){
-                if(isset($country['name']) && trim((string)$country['name'])!==''){
-                    $country_names[]=trim((string)$country['name']);
+        // nation/nations from database_description.ref_country[]; when empty, fall back to
+        // geographic_units[] of type `country` (or with no type set)
+        $output['nation_codes']=array();
+        $nations=(array)$this->get_array_nested_value($options,'database_description/ref_country');
+        if (count($nations)==0){
+            $nations=array();
+            foreach((array)$this->get_array_nested_value($options,'database_description/geographic_units') as $unit){
+                $unit_type=is_array($unit) && isset($unit['type']) ? strtolower(trim((string)$unit['type'])) : '';
+                if ($unit_type==='' || $unit_type==='country'){
+                    $nations[]=$unit;
                 }
             }
+        }
 
-            if (!empty($country_names)){
-                $country_names=array_values(array_unique($country_names));
-                $output['nations']=$country_names;
-                $output['nation']=implode(", ",$country_names);
+        $country_names=array();
+        foreach($nations as $country){
+            if (!is_array($country) || !isset($country['name']) || trim((string)$country['name'])===''){
+                continue;
             }
+            $name=trim((string)$country['name']);
+            $country_names[]=$name;
+            if (isset($country['code']) && trim((string)$country['code'])!==''){
+                $output['nation_codes'][$name]=trim((string)$country['code']);
+            }
+        }
+
+        if (!empty($country_names)){
+            $country_names=array_values(array_unique($country_names));
+            $output['nations']=$country_names;
+            $output['nation']=implode(", ",$country_names);
         }
 
         // year_start/year_end from database_description.time_coverage[].start/end
@@ -188,8 +210,10 @@ class Dataset_timeseriesdb_model extends Dataset_model {
             return false;
         }
 
-        $this->update_years($sid,0,0);
-        $this->Survey_country_model->update_countries($sid,array());
+        $core_fields=$this->get_core_fields($metadata);
+
+        $this->update_years($sid,$core_fields['year_start'],$core_fields['year_end']);
+        $this->Survey_country_model->update_countries($sid,$core_fields['nations'],$core_fields['nation_codes']);
         $this->add_tags($sid,$this->get_array_nested_value($metadata,'tags'));
         return true;
     }
