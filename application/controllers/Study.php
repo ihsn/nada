@@ -1118,6 +1118,9 @@ class Study extends MY_Controller {
 			case 'timeseries-db':
 				$tabs['related_series']=$this->study_page_tab($sid, 'related-series', t('related_series'), $counts['related_series']);
 				$tabs['related_materials']=$this->study_page_tab($sid, 'related-materials', t('related_materials'), $counts['resources']);
+				//Get Microdata (e.g. remote link) unless data access is `data_na` or not set
+				$db_access=isset($dataset['data_access_type']) ? strtolower((string)$dataset['data_access_type']) : '';
+				$tabs['get_microdata']=$this->study_page_tab($sid, 'get-microdata', t('get_microdata'), $db_access!=='' && $db_access!=='data_na');
 				break;
 			case 'document':
 				$tabs['view_document']=$this->study_page_tab($sid, 'view-document', t('tab_view_document'), $counts['document_pdfs']);
