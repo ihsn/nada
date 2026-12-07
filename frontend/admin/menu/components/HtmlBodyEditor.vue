@@ -143,6 +143,7 @@ function ensureCodeMirror() {
     extensions: [
       basicSetup,
       html(),
+      EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
         if (!update.docChanged || syncing || (useWysiwyg.value && mode.value !== 'source')) return;
         emitValue(update.state.doc.toString());

@@ -1185,7 +1185,7 @@
     ]
   },
   "admin/collections/main.js": {
-    "file": "assets/admin/admin_collections-DoKCIrB9.js",
+    "file": "assets/admin/admin_collections-CevjCUx7.js",
     "name": "admin_collections",
     "src": "admin/collections/main.js",
     "isEntry": true,
@@ -1226,7 +1226,7 @@
       "_VSheet-DgWsX8uD.js"
     ],
     "css": [
-      "assets/admin/admin_collections-RpMzJBrw.css"
+      "assets/admin/admin_collections-DxVGN0JE.css"
     ]
   },
   "admin/countries/main.js": {
@@ -1703,7 +1703,7 @@
     ]
   },
   "admin/menu/main.js": {
-    "file": "assets/admin/admin_menu-DMSRvLK-.js",
+    "file": "assets/admin/admin_menu-wSys_FUx.js",
     "name": "admin_menu",
     "src": "admin/menu/main.js",
     "isEntry": true,
@@ -1740,7 +1740,7 @@
       "_VSheet-DgWsX8uD.js"
     ],
     "css": [
-      "assets/admin/admin_menu-BmcZhc1g.css"
+      "assets/admin/admin_menu-oj91hnpc.css"
     ]
   },
   "admin/permissions/main.js": {

@@ -176,6 +176,7 @@ onMounted(async () => {
     extensions: [
       basicSetup,
       html(),
+      EditorView.lineWrapping,
       EditorView.updateListener.of(update => {
         if (update.docChanged) {
           props.form.long_text = update.state.doc.toString();
