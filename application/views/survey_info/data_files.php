@@ -7,6 +7,7 @@
 </style>
 
 <?php
+    $files=is_array($files) ? $files : array();//Data_file_model::get_all_by_survey() gives false when the study has no data files
     $case_counts_col=array_filter(array_column($files,'case_count'));
     $var_count_col=array_filter(array_column($files,'var_count'));
 ?>
