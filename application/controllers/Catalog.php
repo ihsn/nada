@@ -504,6 +504,9 @@ class Catalog extends MY_Controller {
 		try {
 			$data = $this->catalog_browse_service->run_search(true);
 		} catch (Exception $e) {
+			// a search thrown mid-build leaves its joins in the shared query builder: drop them before the error
+			// page runs its own queries (the menus)
+			$this->db->reset_query();
 			// a page number past what the search pages by number, or a cursor of another search (an old link, a
 			// crawler): the caller answers 410 without searching again (see _paging_gone_page())
 			if (catalog_search_paging_error($e) === null) {

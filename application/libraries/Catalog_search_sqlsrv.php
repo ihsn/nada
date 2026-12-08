@@ -263,6 +263,19 @@ class Catalog_search_sqlsrv{
 			return $idno_result;
 		}
 
+        // RANK / relevance sort only when study keywords
+        if (! trim($this->study_keywords)) {
+            unset($this->sort_allowed_fields['rank'], $this->sort_allowed_fields['relevance']);
+        }
+
+        $sort_by = array_key_exists($this->sort_by, $this->sort_allowed_fields) ? $this->sort_allowed_fields[$this->sort_by] : 'surveys.nation';
+        $sort_order = in_array($this->sort_order, $this->sort_allowed_order) ? $this->sort_order : 'ASC';
+
+        $paging = $this->study_paging($sort_by, $sort_order, $limit);
+        // before _build_study_query(): it adds the freetexttable join to the shared query builder, and a paging
+        // exception thrown after it would leave that join for the next query of the request (the menus of the 410 page)
+        $paging->begin($this->cursor, $offset);
+
 		$type=$this->_build_dataset_type_query();
 		$dtype = $this->_build_dtype_query();
         $study = $this->_build_study_query();
@@ -280,17 +293,6 @@ class Catalog_search_sqlsrv{
 		$regions=$this->_build_regions_query();
 		$database=$this->_build_database_query();
 		$excluded=$this->_build_exclude_sid_query();
-
-        // RANK / relevance sort only when study keywords
-        if (! trim($this->study_keywords)) {
-            unset($this->sort_allowed_fields['rank'], $this->sort_allowed_fields['relevance']);
-        }
-
-        $sort_by = array_key_exists($this->sort_by, $this->sort_allowed_fields) ? $this->sort_allowed_fields[$this->sort_by] : 'surveys.nation';
-        $sort_order = in_array($this->sort_order, $this->sort_allowed_order) ? $this->sort_order : 'ASC';
-
-        $paging = $this->study_paging($sort_by, $sort_order, $limit);
-        $paging->begin($this->cursor, $offset);
 
 		//array of all options
 		$where_list=array($sid,$study,$variable,$topics,$countries,$years,$repository,$dtype,$collections,$created,$tags,$data_class,$countries_iso3,$regions,$type,$database,$excluded);
