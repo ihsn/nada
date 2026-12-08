@@ -136,7 +136,7 @@ class Dataset_script_model extends Dataset_model {
         
         //get years
         foreach($data_coll as $date){
-            $year_=substr($date,0,4);
+            $year_=$this->year_from_date($date);
             if((int)$year_>0){
                 $years[]=$year_;
             }					

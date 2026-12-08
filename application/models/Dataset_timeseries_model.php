@@ -448,12 +448,12 @@ class Dataset_timeseries_model extends Dataset_model {
         if (is_array($data_coll)){
             //get years from data collection dates				
             foreach($data_coll as $row){
-                $year_=substr($row['start'],0,4);
+                $year_=$this->year_from_date(isset($row['start']) ? $row['start'] : '');
                 if((int)$year_>0){
                     $years[]=$year_;
                 }					
                 if(isset($row['end'])){
-                    $year_=substr($row['end'],0,4);
+                    $year_=$this->year_from_date($row['end']);
                     if((int)$year_>0){
                         $years[]=$year_;
                     }

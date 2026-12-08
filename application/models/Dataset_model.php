@@ -2351,6 +2351,27 @@ class Dataset_model extends CI_Model {
 
 
 
+
+	/**
+	 * The year of a metadata date: its leading four digits (2019, 2019-11-01, 201911), else a four-digit group
+	 * elsewhere in it (11-12-2019, 12/2019). 0 when there is none. Taking the first four characters gave '11-1'
+	 * for 11-12-2019, which SQL Server refuses for an int column.
+	 *
+	 * @param mixed $date
+	 * @return int
+	 */
+	protected function year_from_date($date)
+	{
+		if (!is_scalar($date)) {
+			return 0;
+		}
+		$date=trim((string)$date);
+		if (preg_match('/^(\d{4})/', $date, $m) || preg_match('/(?<!\d)(\d{4})(?!\d)/', $date, $m)) {
+			return (int)$m[1];
+		}
+		return 0;
+	}
+
 	/**
 	*
 	* Build a range of data collection years range
