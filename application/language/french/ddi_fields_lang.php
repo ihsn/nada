@@ -308,6 +308,7 @@ $lang['var_stdev']="Ecart-type";
 $lang['imputation_n_derivation']="Imputation et dérivation";
 $lang['var_codinstr']="Instructions du codeur";
 $lang['var_resp_unit']="Source d'informations";
+$lang['var_respunit']="Source d'informations";
 $lang['vocab']="Vocabulaire";
 $lang['name']="Nom";
 $lang['uri']="URI";

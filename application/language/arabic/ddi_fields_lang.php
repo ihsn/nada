@@ -306,6 +306,7 @@ $lang['var_stdev']="الانحراف المعياري";
 $lang['imputation_n_derivation']="الاقتطاع والاشتقاق";
 $lang['var_codinstr']="الاشتقاق";
 $lang['var_resp_unit']="مصدر المعلومات";
+$lang['var_respunit']="مصدر المعلومات";
 $lang['vocab']="مفردات";
 $lang['name']="الإسم";
 $lang['uri']="رابط الويب URL";

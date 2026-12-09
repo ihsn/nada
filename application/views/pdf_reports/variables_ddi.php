@@ -24,6 +24,10 @@
 $variable_metadata_display = (isset($variable['metadata']) && is_array($variable['metadata']))
     ? $variable['metadata']
     : array();
+//response unit: canonical var_respunit; older DDI imports stored var_resp_unit
+if (empty($variable_metadata_display['var_respunit']) && !empty($variable_metadata_display['var_resp_unit'])) {
+    $variable_metadata_display['var_respunit'] = $variable_metadata_display['var_resp_unit'];
+}
 if (isset($variable_metadata_display['var_catgry']) && is_array($variable_metadata_display['var_catgry'])) {
     $variable_metadata_display['var_catgry'] = merge_var_catgry_invd_sysmiss_display(
         $variable_metadata_display['var_catgry'],
@@ -136,7 +140,7 @@ if (isset($variable_metadata_display['var_catgry']) && is_array($variable_metada
         $fields=array(
             "var_txt"=>'text',
             "var_universe"=>'text',
-            "var_resp_unit"=>'text'
+            "var_respunit"=>'text'
         ),
         $variable_metadata_display);
     ?>

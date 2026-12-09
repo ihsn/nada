@@ -600,6 +600,11 @@ class Variable_model extends CI_Model {
 
         foreach($variables as $row)
         {
+            //response unit: canonical var_respunit; older DDI imports stored var_resp_unit
+            if (empty($row['var_respunit']) && !empty($row['var_resp_unit'])) {
+                $row['var_respunit'] = $row['var_resp_unit'];
+            }
+
             $data=array();
             foreach($columns as $col)
             {

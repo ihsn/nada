@@ -160,7 +160,7 @@ class DdiVariable
         $output['labl']               = $this->get_element_value('labl');
         $output['var_imputation']     = $this->get_element_value('imputation');
         $output['var_security']       = $this->get_element_value('security');
-        $output['var_resp_unit']      = $this->get_element_value('respUnit');
+        $output['var_respunit']       = $this->get_element_value('respUnit');
         $output['var_analysis_unit']  = $this->get_element_value('anlysUnit');
 
         $question = $this->get_simple_element('qstn');

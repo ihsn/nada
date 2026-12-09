@@ -397,6 +397,26 @@ class DDI_Writer
         return '';
     }
 
+    /**
+     * Response unit (DDI respUnit).
+     * Canonical metadata key: var_respunit; legacy: var_resp_unit.
+     */
+    function var_respunit_value($variable)
+    {
+        if (!is_array($variable)) {
+            return '';
+        }
+        $canonical = isset($variable['var_respunit']) ? $variable['var_respunit'] : '';
+        if ($canonical !== '' && $canonical !== null) {
+            return $canonical;
+        }
+        $legacy = isset($variable['var_resp_unit']) ? $variable['var_resp_unit'] : '';
+        if ($legacy !== '' && $legacy !== null) {
+            return $legacy;
+        }
+        return '';
+    }
+
     function get_var_desc_xml($data)
     {
         $var = new \Adbar\Dot($data);
@@ -435,7 +455,7 @@ class DDI_Writer
             'labl'=>$var['labl'],
             'imputation'=>$var['var_imputation'],
             'security'=>$var['var_security'],
-            'respUnit'=>$var['var_respunit'],            
+            'respUnit'=>$this->var_respunit_value($data),            
             'qstn.preQTxt'=>$var['var_qstn_preqtxt'],
             'qstn.qstnLit'=>$var['var_qstn_qstnlit'],
             'qstn.postQTxt'=>$var['var_qstn_postqtxt'],
