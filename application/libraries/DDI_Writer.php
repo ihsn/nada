@@ -340,12 +340,13 @@ class DDI_Writer
         $output->set([
             '_attributes'=>[
                 'ID'=>$vargrp['vgid'],
-                'type'=>$vargrp['group_type'],
+                //DDI uses a different name for the multiResp type
+                'type'=>$vargrp['group_type']==='multiResp' ? 'multipleResp' : $vargrp['group_type'],
                 'var'=>$vargrp['variables'],
+                'varGrp'=>$vargrp['variable_groups'],
             ],
             'labl'=>$vargrp['label'],
             'txt'=>$vargrp['txt'],
-            //'concept'=>$vargrp['concept'],//repeated - not supported
             'defntn'=>$vargrp['definition'],
             'universe'=>$vargrp['universe'],
             'notes'=>$vargrp['notes']            
@@ -354,7 +355,35 @@ class DDI_Writer
         $output = $this->remove_empty($output->all());
         $result = new Spatie\ArrayToXml\ArrayToXml($output,'varGrp');
         $result=$result->prettify()->toDom();
+        $this->add_vargroup_concepts($result, isset($data['concepts']) ? $data['concepts'] : array());
         return ($result->saveXML($result->documentElement));
+    }
+
+    /**
+     * Add the repeated concept elements, which DDI expects after labl and txt
+     */
+    private function add_vargroup_concepts($dom, $concepts)
+    {
+        $root=$dom->documentElement;
+        $next=null;
+        foreach($root->childNodes as $node){
+            if (in_array($node->nodeName, array('defntn','universe','notes'))){
+                $next=$node;
+                break;
+            }
+        }
+
+        foreach((array)$concepts as $concept){
+            $element=$dom->createElement('concept');
+            $element->appendChild($dom->createTextNode(isset($concept['concept']) ? $concept['concept'] : ''));
+            if (!empty($concept['vocab'])){
+                $element->setAttribute('vocab',$concept['vocab']);
+            }
+            if (!empty($concept['uri'])){
+                $element->setAttribute('vocabURI',$concept['uri']);
+            }
+            $root->insertBefore($element,$next);
+        }
     }
 
     /**

@@ -184,6 +184,8 @@ class Study extends MY_Controller {
 
 		if($vgid){
 			$options['variable_group']=$this->Variable_group_model->get_single_group($sid,$vgid);
+			//only the field labels are needed; loading the whole file would replace other labels on the page. English fills the gaps
+			$options['field_labels']=array_merge($this->lang->load('ddibrowser','english',TRUE), (array)$this->lang->load('ddibrowser','',TRUE));
 			$options['content']=$this->load->view('survey_info/variable_group',$options,TRUE);
 		}
 		else{

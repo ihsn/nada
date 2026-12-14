@@ -157,14 +157,15 @@ CREATE TABLE `variable_groups` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `sid` int(11) DEFAULT NULL,
   `vgid` varchar(45) DEFAULT NULL,
-  `variables` varchar(5000) DEFAULT NULL,
-  `variable_groups` varchar(500) DEFAULT NULL,
+  `variables` mediumtext DEFAULT NULL,
+  `variable_groups` text DEFAULT NULL,
   `group_type` varchar(45) DEFAULT NULL,
-  `label` varchar(255) DEFAULT NULL,
-  `universe` varchar(255) DEFAULT NULL,
-  `notes` varchar(500) DEFAULT NULL,
-  `txt` varchar(500) DEFAULT NULL,
-  `definition` varchar(500) DEFAULT NULL,
+  `label` text DEFAULT NULL,
+  `universe` text DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `txt` text DEFAULT NULL,
+  `definition` text DEFAULT NULL,
+  `concepts` text DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 

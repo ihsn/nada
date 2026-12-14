@@ -242,5 +242,7 @@ $lang['indicator_data_api_explorer_query_hint']="GET URL for the current table: 
 $lang['tab_more_types']='Ещё';
 
 
+$lang['variable_groups']="Группы Переменных";
+
 /* End of file catalog_search_lang.php */
 /* Location: ./application/language/russian/catalog_search_lang.php */

@@ -375,6 +375,10 @@ class DDI2_Import{
                         $this->ddi_to_nada_vids
                     );
                 }
+                //DDI name for the multiResp type
+                if (isset($vgroup['group_type']) && $vgroup['group_type']==='multipleResp') {
+                    $vgroup['group_type'] = 'multiResp';
+                }
 				$this->ci->Variable_group_model->insert($sid,$vgroup);
 			}
 		}

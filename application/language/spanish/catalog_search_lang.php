@@ -388,5 +388,7 @@ $lang['sort_variable_name_az']="Nombre de la variable (A-Z)";
 $lang['sort_variable_name_za']="Nombre de la variable (Z-A)";
 
 
+$lang['variable_groups']="Grupo de variables";
+
 /* End of file catalog_search */
 /* Location: ./application/language/spanish/catalog_search */

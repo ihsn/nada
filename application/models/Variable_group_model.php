@@ -27,7 +27,7 @@ class Variable_group_model extends CI_Model {
     {
         $this->db->select("*");
         $this->db->where("sid",$sid);
-        return $this->db->get("variable_groups")->result_array();
+        return array_map(array($this,'decode_concepts'),$this->db->get("variable_groups")->result_array());
     }
 
 
@@ -47,7 +47,7 @@ class Variable_group_model extends CI_Model {
             return false;
         }
 
-        $variable_group=$variable_group[0];
+        $variable_group=$this->decode_concepts($variable_group[0]);
 
         $var_list=array_filter(explode(" ", $variable_group['variables']));
 
@@ -70,10 +70,22 @@ class Variable_group_model extends CI_Model {
      */
     function get_group_variables($sid, $var_list)
     {
-        $this->db->select("uid,vid,name,labl");
-        $this->db->where("sid",$sid);
-        $this->db->where_in("vid",$var_list);
-        return $this->db->get("variables")->result_array();
+        $output=array();
+
+        //in batches: one query with thousands of IDs is too large for the query builder
+        foreach(array_chunk(array_values(array_unique($var_list)),500) as $vids){
+            $this->db->select("uid,vid,name,labl");
+            $this->db->where("sid",$sid);
+            $this->db->where_in("vid",$vids);
+            $output=array_merge($output,$this->db->get("variables")->result_array());
+        }
+
+        //file order, also across batches
+        usort($output,function($a,$b){
+            return (int)$a['uid'] - (int)$b['uid'];
+        });
+
+        return $output;
     }
 
 
@@ -106,7 +118,8 @@ class Variable_group_model extends CI_Model {
             'universe',
             'notes',
             'txt',
-            'definition'
+            'definition',
+            'concepts'
         );
         
         foreach($options as $key=>$value){
@@ -115,10 +128,67 @@ class Variable_group_model extends CI_Model {
             }
         }
 
+        if (array_key_exists('concepts',$options)){
+            //databases without the column: the migration has not run yet
+            if ($this->db->field_exists('concepts','variable_groups')){
+                $options['concepts']=$this->encode_concepts($options['concepts']);
+            }
+            else{
+                unset($options['concepts']);
+            }
+        }
+
         $options['sid']=$sid;
 
         $this->db->insert("variable_groups",$options);
         return $this->db->insert_id();
+    }
+
+
+    /**
+     *
+     * Concepts list to JSON for storage, null if there is nothing to store
+     *
+     */
+    private function encode_concepts($concepts)
+    {
+        if (!is_array($concepts)){
+            return null;
+        }
+
+        $output=array();
+        foreach($concepts as $row){
+            $concept=array();
+            foreach(array('concept','vocab','uri') as $field){
+                $value=is_array($row) && isset($row[$field]) && is_scalar($row[$field]) ? trim((string)$row[$field]) : '';
+                if ($value!==''){
+                    $concept[$field]=$value;
+                }
+            }
+            if (!empty($concept)){
+                $output[]=$concept;
+            }
+        }
+
+        return empty($output) ? null : json_encode($output, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+
+    /**
+     *
+     * Replace the stored concepts JSON with a list; the key is removed if there are none
+     *
+     */
+    private function decode_concepts($variable_group)
+    {
+        $concepts=!empty($variable_group['concepts']) ? json_decode($variable_group['concepts'],true) : null;
+        unset($variable_group['concepts']);
+
+        if (!empty($concepts) && is_array($concepts)){
+            $variable_group['concepts']=$concepts;
+        }
+
+        return $variable_group;
     }
 
 

@@ -182,5 +182,7 @@ $lang['indicator_data_api_explorer_query_hint']="GET URL for the current table: 
 $lang['tab_more_types']='More';
 
 
+$lang['variable_groups']="Variable groups";
+
 /* End of file catalog_search_lang.php */
 /* Location: ./system/language/english/catalog_search_lang.php */

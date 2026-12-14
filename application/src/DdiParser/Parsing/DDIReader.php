@@ -102,12 +102,15 @@ class DDIReader implements ReaderInterface
             'label' => 'Variable group',
             'type'  => 'table',
             'cols'  => [
-                '@ID'     => 'vgid',
-                '@type'   => 'group_type',
-                '@varGrp' => 'variable_groups',
-                '@var'    => 'variables',
-                'labl'    => 'label',
-                'defntn'  => 'definition',
+                '@ID'      => 'vgid',
+                '@type'    => 'group_type',
+                '@varGrp'  => 'variable_groups',
+                '@var'     => 'variables',
+                'labl'     => 'label',
+                'defntn'   => 'definition',
+                'txt'      => 'txt',
+                'universe' => 'universe',
+                'notes'    => 'notes',
             ],
         ];
 
@@ -595,12 +598,61 @@ class DDIReader implements ReaderInterface
                 $parent_path = 'codeBook/dataDscr/' . $xml_obj->getName();
                 $output      = [];
                 $var_grp     = $this->get_child_elements_array($xml_obj, $parent_path, $output);
-                $groups[]    = $var_grp['codeBook/dataDscr/varGrp'][0];
+                $groups[]    = array_merge(
+                    $var_grp['codeBook/dataDscr/varGrp'][0],
+                    $this->get_var_group_text_fields($xml_obj),
+                    ['concepts' => $this->get_var_group_concepts($xml_obj)]
+                );
             }
         }
 
         $reader->close();
         return $groups;
+    }
+
+    /**
+     * Text fields of a varGrp element. These elements can repeat and can contain
+     * markup, so repeats are joined and nested text is included.
+     */
+    private function get_var_group_text_fields(\SimpleXMLElement $xml_obj): array
+    {
+        $fields = ['defntn' => 'definition', 'txt' => 'txt', 'universe' => 'universe', 'notes' => 'notes'];
+        $values = array_fill_keys(array_values($fields), []);
+
+        foreach (dom_import_simplexml($xml_obj)->childNodes as $node) {
+            if ($node->nodeType !== XML_ELEMENT_NODE || !isset($fields[$node->localName])) {
+                continue;
+            }
+            $text = trim($node->textContent);
+            if ($text !== '') {
+                $values[$fields[$node->localName]][] = $text;
+            }
+        }
+
+        return array_map(function ($parts) {
+            return $parts ? implode("\n", $parts) : null;
+        }, $values);
+    }
+
+    private function get_var_group_concepts(\SimpleXMLElement $xml_obj): array
+    {
+        $concepts = [];
+
+        foreach (dom_import_simplexml($xml_obj)->childNodes as $node) {
+            if ($node->nodeType !== XML_ELEMENT_NODE || $node->localName !== 'concept') {
+                continue;
+            }
+            $concept = array_filter([
+                'concept' => trim($node->textContent),
+                'vocab'   => trim($node->getAttribute('vocab')),
+                'uri'     => trim($node->getAttribute('vocabURI')),
+            ], 'strlen');
+            if ($concept) {
+                $concepts[] = $concept;
+            }
+        }
+
+        return $concepts;
     }
 
 

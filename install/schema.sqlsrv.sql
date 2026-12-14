@@ -134,15 +134,16 @@ CREATE INDEX IX_var_sidfk on [dbo].[variables](
 CREATE TABLE variable_groups (
   id int NOT NULL IdENTITY(1,1),
   sid int DEFAULT NULL,
-  vgid varchar(45) DEFAULT NULL,
-  variables varchar(5000) DEFAULT NULL,
-  variable_groups varchar(500) DEFAULT NULL,
-  group_type varchar(45) DEFAULT NULL,
-  label varchar(255) DEFAULT NULL,
-  universe varchar(255) DEFAULT NULL,
-  notes varchar(500) DEFAULT NULL,
-  txt varchar(500) DEFAULT NULL,
-  definition varchar(500) DEFAULT NULL,
+  vgid nvarchar(45) DEFAULT NULL,
+  variables nvarchar(max) DEFAULT NULL,
+  variable_groups nvarchar(max) DEFAULT NULL,
+  group_type nvarchar(45) DEFAULT NULL,
+  label nvarchar(max) DEFAULT NULL,
+  universe nvarchar(max) DEFAULT NULL,
+  notes nvarchar(max) DEFAULT NULL,
+  txt nvarchar(max) DEFAULT NULL,
+  definition nvarchar(max) DEFAULT NULL,
+  concepts nvarchar(max) DEFAULT NULL,
   PRIMARY KEY (id)
 );
 

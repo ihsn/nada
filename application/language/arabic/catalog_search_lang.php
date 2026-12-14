@@ -326,5 +326,7 @@ $lang['Back to Catalog']="العودة إلى الكتالوج";
 $lang['tab_more_types']='المزيد';
 
 
+$lang['variable_groups']="مجموعات المتغيرات";
+
 /* End of file catalog_search */
 /* Location: ./application/language/arabic/catalog_search */

@@ -363,5 +363,7 @@ $lang["Select two or more variables to compare"]="Seleccione duas ou mais variá
 $lang["catalog_search_empty_hint"]="Tente palavras-chave diferentes ou limpe os filtros para explorar todos os conjuntos de dados.";
 
 
+$lang['variable_groups']="Grupo de variáveis";
+
 /* End of file catalog_search_lang.php */
 /* Location: ./application/language/Portuguese/catalog_search_lang.php */

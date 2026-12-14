@@ -209,6 +209,7 @@ $lang['universe']='Universe';
 $lang['notes']='Notes';
 $lang['text']='Note';
 $lang['definition']='Definition';
+$lang['concepts']='Concepts';
 
 
 /* End of file ddibrowser_lang.php */

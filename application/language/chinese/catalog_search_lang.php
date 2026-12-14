@@ -239,5 +239,7 @@ $lang['indicator_data_api_explorer_query_hint']="GET URL for the current table: 
 $lang['tab_more_types']='更多';
 
 
+$lang['variable_groups']="变量组";
+
 /* End of file catalog_search_lang.php */
 /* Location: ./application/language/chinese/catalog_search_lang.php */

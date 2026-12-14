@@ -566,5 +566,7 @@ $lang['table_data_api_example_columns']="Selected columns only";
 $lang['table_data_api_example_csv']="As CSV";
 $lang['table_data_api_example_aggregate']="Row counts by {column}";
 
+$lang['variable_groups']="Variable Groups";
+
 /* End of file catalog_search_lang.php */
 /* Location: ./application/language/english/catalog_search_lang.php */
