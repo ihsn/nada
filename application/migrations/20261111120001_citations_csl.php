@@ -156,7 +156,8 @@ class Migration_Citations_csl extends MY_Migration {
 			return 'SELECT * INTO ' . $to_table . ' FROM ' . $from_table;
 		}
 		if ($this->is_mysql()) {
-			return 'CREATE TABLE `' . $to_table . '` AS SELECT * FROM `' . $from_table . '`';
+			// The copy has no keys of its own, and a Galera cluster needs a primary key on every table
+			return 'CREATE TABLE `' . $to_table . '` (PRIMARY KEY (`id`)) AS SELECT * FROM `' . $from_table . '`';
 		}
 		throw new Exception('Unsupported database driver: ' . $this->db->dbdriver);
 	}

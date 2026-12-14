@@ -2,7 +2,7 @@
 
 This guide applies to every release that uses database migrations. The steps are the same for each release, so you do not need a separate guide per version.
 
-For older releases that predate database migrations, and for the 4.x → 5.x migration, see the [upgrade guides in the NADA documentation](https://ihsn.github.io/nada-documentation/installation-guide/upgrade/).
+A NADA 4.2 to 4.4 database on MySQL can be upgraded the same way; see [Upgrading from NADA 4](#upgrading-from-nada-4). For other releases that predate database migrations, see the [upgrade guides in the NADA documentation](https://ihsn.github.io/nada-documentation/installation-guide/upgrade/).
 
 ## How database upgrades work
 
@@ -50,6 +50,16 @@ Migrations must be enabled in `application/config/migration.php` (`migration_ena
    - Login (`/index.php/auth/password`)
    - The catalog (`/index.php/catalog`)
    - A study page (`/index.php/catalog/{id}`)
+
+## Upgrading from NADA 4
+
+`migrate latest` also upgrades a MySQL database from NADA 4.2, 4.3 or 4.4. Versions before 4.2 and SQL Server are refused before anything is changed. Use the command line.
+
+- **Study metadata is not in a NADA 4 database.** Copy the old `datafiles` folder to the new site with its folder names unchanged, then refresh the DDI of every study at `/index.php/admin/catalog/batch-refresh`. Until then, study pages have no metadata.
+- **Study IDs must be unique.** NADA 4 allowed the same ID in two collections. The upgrade stops and lists any duplicates.
+- **Only full administrators keep their access.** The upgrade lists the other staff groups; give those users a role by hand.
+- **Old passwords.** Accounts with a very old password hash (no `$` at the start of `users.password`) cannot log in and must use "forgot password".
+- **Large logs.** `sitelogs` can be emptied before the upgrade. Study view and download totals are stored separately and are kept.
 
 ## Using the web interface instead of the command line
 
