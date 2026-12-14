@@ -1,3 +1,9 @@
+<?php
+//some fields can hold a single value instead of a list, e.g. coll_mode
+if (isset($data) && is_scalar($data) && trim((string)$data)!==''){
+    $data=array($data);
+}
+?>
 <?php if (isset($data) && is_array($data) && count($data)>0 ):?>
 <?php
 /**
