@@ -156,7 +156,8 @@ if (isset($variable_metadata_display['var_catgry']) && is_array($variable_metada
     <?php echo render_group('imputation_n_derivation',
         $fields=array(
             "var_imputation"=>'text',
-            "var_codinstr"=>'text'
+            "var_codinstr"=>'text',
+            "var_derivation"=>'text'
         ),
         $variable_metadata_display);
     ?>

@@ -498,7 +498,8 @@ class DDI_Writer
             'notes'=>$var['var_notes'],
             'txt'=>$var['var_txt'],
             'codInstr'=>$var['var_codinstr'],
-            'concept'=>$var['var_concept']            
+            'concept'=>$var['var_concept'],
+            'derivation.drvdesc'=>$var['var_derivation']
         ]);
 
 

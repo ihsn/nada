@@ -582,6 +582,7 @@ class Variable_model extends CI_Model {
             'var_txt',
             'var_catgry',
             'var_codinstr',
+            'var_derivation',
             'var_concept',
             'var_format',
             'var_notes',

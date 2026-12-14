@@ -162,7 +162,8 @@ $category_field=array('var_category','options'=>array('scroll'=>true));
     <?php echo render_group('imputation_n_derivation',
         $fields=array(
             "var_imputation"=>'text',
-            "var_codinstr"=>'text'
+            "var_codinstr"=>'text',
+            "var_derivation"=>'text'
         ),
         $variable_metadata_display);
     ?>

@@ -306,6 +306,7 @@ $lang['var_mean']="Mean";
 $lang['var_stdev']="Standard deviation";
 $lang['imputation_n_derivation']="Imputation and derivation";
 $lang['var_codinstr']="Coder instructions";
+$lang['var_derivation']="Derivation";
 $lang['var_resp_unit']="Source of information";
 $lang['var_respunit']="Source of information";
 $lang['vocab']="Vocabulary";

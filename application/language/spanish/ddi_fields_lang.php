@@ -305,6 +305,7 @@ $lang['var_mean']="Media";
 $lang['var_stdev']="Desviación Estándar";
 $lang['imputation_n_derivation']="Imputación y derivación";
 $lang['var_codinstr']="Instrucciones del codificador";
+$lang['var_derivation']="Derivación";
 $lang['var_resp_unit']="Fuente de información";
 $lang['var_respunit']="Fuente de información";
 $lang['vocab']="Vocabulario";

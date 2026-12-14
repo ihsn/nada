@@ -214,6 +214,9 @@ class DdiVariable
 
         $output['var_codinstr'] = $this->get_element_value('codInstr');
 
+        // description only; drvcmd and the var attribute have no field in the variable schema
+        $output['var_derivation'] = $this->get_derivation_value();
+
         $concepts      = [];
         $concept_list  = (array) $this->get_repeatable_element('concept');
         foreach ($concept_list as $item) {
@@ -243,6 +246,31 @@ class DdiVariable
         ];
 
         return $output;
+    }
+
+    /**
+     * derivation/drvdesc text, or the text of derivation itself if it has no child elements.
+     * Repeated drvdesc elements are joined by a newline.
+     */
+    private function get_derivation_value()
+    {
+        $derivation = $this->get_simple_element('derivation');
+
+        if (!is_array($derivation) || empty($derivation)) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ((array) $this->get_repeatable_element('drvdesc', $derivation) as $item) {
+            $parts[] = (string) $this->get_element_text($item);
+        }
+
+        $parts = array_filter($parts, 'strlen');
+        if (empty($parts)) {
+            return $this->get_element_text($derivation);
+        }
+
+        return implode("\n", $parts);
     }
 
     public function get_id()           { return $this->get_key('vid'); }
