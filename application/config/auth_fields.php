@@ -29,7 +29,7 @@ $config['auth_fields'] = array(
     'country' => array(
         'enabled' => false,
         'required' => true,
-        'validation' => 'trim|disable_html_tags|xss_clean|max_length[150]|check_user_country_valid',
+        'validation' => 'trim|disable_html_tags|xss_clean|max_length[100]|check_user_country_valid',
         'display' => 'dropdown',
     ),
 );

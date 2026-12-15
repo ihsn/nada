@@ -743,10 +743,13 @@ class Ion_auth_model extends CI_Model
         	$data['salt'] = $salt;
         }
 		  
-		$this->db->insert($this->tables['users'], array_merge($data, $this->ion_auth->_extra_set));
+		// Save users and meta together, so a failed insert cannot leave half an account.
+		$this->db->trans_begin();
+
+		$user_saved = $this->db->insert($this->tables['users'], array_merge($data, $this->ion_auth->_extra_set));
         
 		// Meta table.
-		$id = $this->db->insert_id();
+		$id = $user_saved ? $this->db->insert_id() : FALSE;
 
 		//Add user info to the meta table
 		$data = array($this->meta_join => $id);
@@ -767,7 +770,16 @@ class Ion_auth_model extends CI_Model
 	    }
 
 		$data = $this->_strip_html_fields($data);
-		$this->db->insert($this->tables['meta'], $data);
+
+		if (!$id || !$this->db->insert($this->tables['meta'], $data))
+		{
+			$this->db->trans_rollback();
+			$this->errors[]='Account could not be saved';
+			log_message('error', 'Registration failed: users/meta insert was rolled back');
+			return FALSE;
+		}
+
+		$this->db->trans_commit();
 		
 		return $id;
 	}
@@ -952,7 +964,7 @@ class Ion_auth_model extends CI_Model
 		}
 		$this->db->flush_cache();
 		$this->db->select('users.*,first_name,last_name,company,phone,country');
-		$this->db->join($this->tables['meta']. ' meta', 'users.id = meta.user_id', 'inner');		
+		$this->db->join($this->tables['meta']. ' meta', 'users.id = meta.user_id', 'left');		
 		$this->db->where($this->tables['users'].'.id', $id);
 		$user=$this->db->get($this->tables['users'].' users')->row();
 		
@@ -1116,6 +1128,13 @@ class Ion_auth_model extends CI_Model
 		
 	    if (!empty($this->columns))
 	    {						
+			// Accounts left without a meta row by an older failed registration: add it, or the update changes nothing.
+			if (is_array($data) && array_intersect_key($data, array_flip($this->columns))
+				&& $this->db->where($this->meta_join, $id)->count_all_results($this->tables['meta']) == 0)
+			{
+				$this->db->insert($this->tables['meta'], array($this->meta_join => $id));
+			}
+
 	        foreach ($this->columns as $field)
 	        {
 	        	if (is_array($data) && isset($data[$field])) 

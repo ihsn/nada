@@ -679,6 +679,13 @@ class DefaultAuth implements AuthInterface
 			}
 
         	$registration_result = $this->ci->ion_auth->register($username, $password, $email, $additional_data);
+
+			// register() is also false when only the activation email failed; that account exists and can resend it.
+			if (!$registration_result && !$this->ci->ion_auth->get_user_by_email($email)) {
+				$this->ci->session->set_flashdata('error', 'Registration failed. Please try again.');
+				redirect('auth/register', 'refresh');
+			}
+
 			$content=$this->ci->load->view('auth/create_user_confirm',NULL,TRUE);
 
 			//notify admins

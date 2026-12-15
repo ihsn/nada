@@ -226,7 +226,7 @@ class User_model extends CI_Model {
 
 		$this->db->select($columns);
 		$this->_apply_user_list_filters($filter);
-		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']));
+		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']), 'left');
 		$this->_apply_user_list_order($sort_by, $sort_order, $filter);
 		$this->db->limit($limit, $offset);
 		$this->db->from($this->tables['users']);
@@ -238,7 +238,7 @@ class User_model extends CI_Model {
 	{
 		$this->db->flush_cache();
 		$this->_apply_user_list_filters($filter);
-		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']));
+		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']), 'left');
 		$this->db->from($this->tables['users']);
 
 		return $this->db->count_all_results();
@@ -257,7 +257,7 @@ class User_model extends CI_Model {
 		$this->_apply_user_list_filters($filter);
 		$this->db->join('user_roles', sprintf('%s.id = user_roles.user_id', $this->tables['users']));
 		$this->db->where('user_roles.role_id', (int) $role_id);
-		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']));
+		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']), 'left');
 		$this->_apply_user_list_order($sort_by, $sort_order, $filter);
 		$this->db->limit($limit, $offset);
 		$this->db->from($this->tables['users']);
@@ -271,7 +271,7 @@ class User_model extends CI_Model {
 		$this->_apply_user_list_filters($filter);
 		$this->db->join('user_roles', sprintf('%s.id = user_roles.user_id', $this->tables['users']));
 		$this->db->where('user_roles.role_id', (int) $role_id);
-		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']));
+		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']), 'left');
 		$this->db->from($this->tables['users']);
 
 		return $this->db->count_all_results();
@@ -404,7 +404,7 @@ class User_model extends CI_Model {
 
 		$this->db->select($columns);
 		$this->_apply_user_list_filters($filter);
-		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']));
+		$this->db->join($this->tables['meta'], sprintf('%s.user_id = %s.id', $this->tables['meta'], $this->tables['users']), 'left');
 		$this->db->join($this->tables['groups'], sprintf('%s.id = %s.group_id', $this->tables['groups'], $this->tables['users']), 'left');
 		$this->_apply_user_list_order($sort_by, $sort_order, $filter);
 		$this->db->limit($limit, $offset);

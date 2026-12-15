@@ -215,11 +215,11 @@ CREATE TABLE `survey_tags` (
 CREATE TABLE `meta` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) DEFAULT NULL,
-  `first_name` varchar(50) DEFAULT NULL,
-  `last_name` varchar(50) DEFAULT NULL,
-  `company` varchar(100) DEFAULT NULL,
-  `phone` varchar(20) DEFAULT NULL,
-  `country` varchar(100) DEFAULT NULL,
+  `first_name` varchar(255) DEFAULT NULL,
+  `last_name` varchar(255) DEFAULT NULL,
+  `company` varchar(500) DEFAULT NULL,
+  `phone` varchar(100) DEFAULT NULL,
+  `country` varchar(500) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_meta_user_id` (`user_id`)
 ) DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;

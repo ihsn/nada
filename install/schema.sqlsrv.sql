@@ -195,11 +195,11 @@ CREATE NONCLUSTERED INDEX idx_survey_tags_tag ON [dbo].[survey_tags] ([tag] ASC)
 CREATE TABLE meta (
   id int NOT NULL IDENTITY(1,1),
   user_id int DEFAULT NULL,
-  first_name varchar(50) DEFAULT NULL,
-  last_name varchar(50) DEFAULT NULL,
-  company varchar(100) DEFAULT NULL,
-  phone varchar(20) DEFAULT NULL,
-  country varchar(100) DEFAULT NULL,
+  first_name varchar(255) DEFAULT NULL,
+  last_name varchar(255) DEFAULT NULL,
+  company varchar(500) DEFAULT NULL,
+  phone varchar(100) DEFAULT NULL,
+  country varchar(500) DEFAULT NULL,
   PRIMARY KEY (id)
 );
 CREATE NONCLUSTERED INDEX idx_meta_user_id ON meta (user_id) INCLUDE (first_name, last_name);
