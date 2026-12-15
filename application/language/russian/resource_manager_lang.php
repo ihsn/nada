@@ -115,6 +115,7 @@ $lang['additional_info']="Дополнительная Информация";
 $lang['remote_data_access_url']="Предоставьте URL (веб адрес) внешнего репозитория ";
 $lang['upload_external_resources']="Загрузить Внешние Источники";
 $lang['return_to_study_edit_page']="Вернуться к странице редактирования";
+$lang['subtitle']="Подзаголовок";
 
 
 /* End of file resource_manager_lang.php */

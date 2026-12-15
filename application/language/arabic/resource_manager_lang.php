@@ -144,6 +144,7 @@ $lang['additional_info']="معلومات إضافية";
 $lang['remote_data_access_url']="قم بتوفير URL إلى مستودع خارجي";
 $lang['upload_external_resources']="تحميل الموارد الخارجية";
 $lang['return_to_study_edit_page']="العودة إلى صفحة تحرير الدراسة";
+$lang['subtitle']="العنوان الفرعي";
 
 
 /* End of file resource_manager */

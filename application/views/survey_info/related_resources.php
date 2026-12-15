@@ -25,6 +25,10 @@ $fields_arr = array(
 ?>
 
 <style>
+    .resource-subtitle {
+        padding-left: 1.4rem;
+    }
+
     .study-metadata .resource-info {
         padding-left: 0px;
     }
@@ -150,6 +154,9 @@ $fields_arr = array(
                                         <i class="far fa-minus-square icon-collapsed" aria-hidden="true"></i>
                                         <?php echo $row['title']; ?>
                                     </span>
+                                    <?php if (isset($row['subtitle']) && trim((string) $row['subtitle']) !== ''): ?>
+                                        <div class="resource-subtitle text-muted small"><?php echo html_escape($row['subtitle']); ?></div>
+                                    <?php endif; ?>
                                 </div>
 
                                 <div class="col-md-4 col-lg-3">

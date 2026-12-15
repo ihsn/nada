@@ -128,6 +128,7 @@ $lang['select_or_type_filename']="Type to search or select from list";
 $lang['select_file_from_survey_folder']="Select a file from the survey folder";
 $lang['data_file']="Data file";
 $lang['data_file_help']="Optional. Link this resource to a specific data file from the study.";
+$lang['subtitle']="Subtitle";
 
 /* End of file resource_manager_lang.php */
 /* Location: ./application/language/english/resource_manager_lang.php */

@@ -127,6 +127,7 @@ $lang['select_or_type_filename']="Saisissez du texte pour rechercher ou sélecti
 $lang['select_file_from_survey_folder']="Sélectionnez un fichier dans le dossier de l'enquête";
 $lang['data_file']="Fichier de données";
 $lang['data_file_help']="Facultatif. Associez cette ressource à un fichier de données spécifique de l'enquête.";
+$lang['subtitle']="Sous-titre";
 
 
 /* End of file resource_manager_lang.php */

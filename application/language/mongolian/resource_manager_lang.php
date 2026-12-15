@@ -139,6 +139,7 @@ $lang['status'] = "Status";
 $lang['file_delete_success'] = "File was deleted successfuly!";
 $lang['additional_info'] = "Additional Information";
 $lang['remote_data_access_url'] = "Provide URL to external repository";
+$lang['subtitle']="Subtitle";
 
 /* End of file resource_manager_lang.php */
 /* Location: ./system/language/english/resource_manager_lang.php */
