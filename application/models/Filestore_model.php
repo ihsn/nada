@@ -437,7 +437,7 @@ class Filestore_model extends CI_Model {
         $result=$this->db->insert('filestore', $data);
 
         if ($result===false){
-            throw new MY_Exception($this->db->error());
+            throw new MY_Exception($this->db->error()['message']);
         }
             
         return $this->db->insert_id();

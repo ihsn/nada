@@ -233,7 +233,7 @@ class Widget_model extends CI_Model {
         $result=$this->db->insert('widgets', $data);
 
         if ($result===false){
-            throw new MY_Exception($this->db->error());
+            throw new MY_Exception($this->db->error()['message']);
         }
             
         return $this->db->insert_id();
@@ -260,7 +260,7 @@ class Widget_model extends CI_Model {
         $result=$this->db->update('widgets', $data);
 
         if ($result===false){
-            throw new MY_Exception($this->db->error());
+            throw new MY_Exception($this->db->error()['message']);
         }
             
         return $result;

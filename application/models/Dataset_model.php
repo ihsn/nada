@@ -2312,7 +2312,7 @@ class Dataset_model extends CI_Model {
 		$result=$this->db->update('surveys', $data);
 
 		if ($result===false){
-			throw new Exception($this->db->error('message'));
+			throw new Exception($this->db->error()['message']);
 		}
 
 		return $sid;
@@ -2413,7 +2413,7 @@ class Dataset_model extends CI_Model {
 			$result=$this->db->insert('survey_years',$options);
 
 			if ($result===false){
-				throw new Exception($this->db->error('message'));
+				throw new Exception($this->db->error()['message']);
 			}
 		}
 	}

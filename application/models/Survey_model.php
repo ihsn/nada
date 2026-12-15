@@ -139,7 +139,7 @@ class Survey_model extends CI_Model {
 		$result=$this->db->insert('surveys', $data); 
 
 		if ($result===false){
-			throw new Exception($this->db->error('message'));
+			throw new Exception($this->db->error()['message']);
 		}
 		
 		return $this->db->insert_id();
@@ -168,7 +168,7 @@ class Survey_model extends CI_Model {
 		$result=$this->db->update('surveys', $data); 
 
 		if ($result===false){
-			throw new Exception($this->db->error('message'));
+			throw new Exception($this->db->error()['message']);
 		}
 		
 		return TRUE;
@@ -239,7 +239,7 @@ class Survey_model extends CI_Model {
 			$result=$this->db->insert('survey_years',$options);
 
 			if ($result===false){
-				throw new Exception($this->db->error('message'));
+				throw new Exception($this->db->error()['message']);
 			}
 		}
 	}
