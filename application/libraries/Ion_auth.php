@@ -980,14 +980,19 @@ class Ion_auth
 		return $this->ci->ion_auth_model->get_api_keys($user_id);
 	}
 
-	function set_api_key($user_id,$token=NULL)
+	function set_api_key($user_id,$name=NULL,$expires_in_days=NULL)
 	{
-		return $this->ci->ion_auth_model->set_api_key($user_id,$token);
+		return $this->ci->ion_auth_model->set_api_key($user_id,$name,$expires_in_days);
 	}
 
-	function delete_api_key($user_id,$api_key)
+	function delete_api_key($user_id,$key_id)
 	{
-		return $this->ci->ion_auth_model->delete_api_key($user_id,$api_key);
+		return $this->ci->ion_auth_model->delete_api_key($user_id,$key_id);
+	}
+
+	function count_active_api_keys($user_id)
+	{
+		return $this->ci->ion_auth_model->count_active_api_keys($user_id);
 	}
 
 	function send_otp_code($user_id)

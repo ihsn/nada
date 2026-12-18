@@ -1110,7 +1110,9 @@ abstract class REST_Controller extends CI_Controller {
                 return FALSE;
             }
 
-            $this->rest->key = $key;
+            // Keep only the public prefix; the full key is never stored or logged
+            // (the limits and access tables also look keys up by rest->key)
+            $this->rest->key = $row->key_prefix;
 
             isset($row->user_id) && $this->rest->user_id = $row->user_id;
             isset($row->level) && $this->rest->level = $row->level;

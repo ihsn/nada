@@ -569,12 +569,12 @@ class Users extends MY_REST_Controller {
 				}
 			}
 
-			$active_keys = $this->db->where('user_id', $user_id)->where('revoked_at IS NULL', null, false)->count_all_results('api_keys');
+			$active_keys = $this->ion_auth_model->count_active_api_keys($user_id);
 			if ($active_keys >= self::MAX_API_KEYS) {
 				throw new Users_api_error('MAX_API_KEYS_REACHED', 400);
 			}
 
-			$created = $this->ion_auth_model->set_api_key($user_id, null, $name !== '' ? $name : null, $days);
+			$created = $this->ion_auth_model->set_api_key($user_id, $name !== '' ? $name : null, $days);
 			if (empty($created['id']) || empty($created['key'])) {
 				throw new Users_api_error('CREATE_FAILED', 500);
 			}

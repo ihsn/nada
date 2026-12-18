@@ -54,7 +54,7 @@
             <h3><?php echo t('api_keys'); ?></h3>
         </div>
         <div class="col-md-4">
-            <?php if (is_array($api_keys) && count($api_keys) < 5 || !is_array($api_keys)) : ?>                
+            <?php if (!empty($api_key_can_generate)) : ?>                
             <?php echo form_open('auth/generate_api_key', array('class' => 'float-right mb-0')); ?>
             <button type="submit" class="btn btn-primary btn-sm"><?php echo t('generate_api_key'); ?></button>
             <?php echo form_close(); ?>

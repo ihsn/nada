@@ -1211,6 +1211,7 @@ class Ion_auth_model extends CI_Model
 		$this->db->trans_begin();
 		
 		$this->db->delete($this->tables['meta'], array($this->meta_join => $id));
+		$this->db->delete('api_keys', array('user_id' => (int) $id));
 		$this->db->delete($this->tables['users'], array('id' => $id));
 
 		// Data deposit memberships fall back to the stored email (an invite)
@@ -1546,6 +1547,16 @@ class Ion_auth_model extends CI_Model
 	}
 
 	/**
+	 * Maximum active (not revoked, not expired) API keys per user.
+	 */
+	const MAX_API_KEYS_PER_USER = 5;
+
+	/**
+	 * Skip the last_used_at write when it was updated less than this many seconds ago.
+	 */
+	const API_KEY_LAST_USED_INTERVAL = 300;
+
+	/**
 	 * 
 	 * 
 	 * Return user's API keys (metadata only, no full keys)
@@ -1555,8 +1566,10 @@ class Ion_auth_model extends CI_Model
 	 */
 	function get_api_keys($user_id)
 	{
-		$this->db->where("user_id", $user_id);
+		$this->db->where("user_id", (int) $user_id);
 		$this->db->where("revoked_at", NULL);
+		$this->db->where("key_prefix IS NOT NULL", NULL, FALSE);
+		$this->db->order_by("date_created", "DESC");
 		$result = $this->db->get("api_keys")->result();
 
 		if(!$result){
@@ -1567,73 +1580,58 @@ class Ion_auth_model extends CI_Model
 		$output = array();
 		
 		foreach($result as $row){
-			// Check if this is a legacy key (no key_prefix)
-			$is_legacy = empty($row->key_prefix);
-			
-			if ($is_legacy) {
-				// Legacy key: use api_key column (masked)
-				$key_data = array(
-					'id' => $row->id,
-					'prefix' => $this->api_key_manager->mask_legacy_key($row->api_key),
-					'name' => NULL, // Legacy keys don't have name
-					'date_created' => $row->date_created,
-					'expires_at' => NULL, // Legacy keys don't have expiration
-					'last_used_at' => NULL, // Legacy keys don't track last used
-					'is_expired' => false, // Legacy keys don't expire
-					'is_legacy' => true
-				);
-			} else {
-				// New secure key
-				$key_data = array(
-					'id' => $row->id,
-					'prefix' => $this->api_key_manager->mask_key($row->key_prefix),
-					'name' => $row->name,
-					'date_created' => $row->date_created,
-					'expires_at' => $row->expires_at,
-					'last_used_at' => $row->last_used_at,
-					'is_expired' => $this->api_key_manager->is_key_expired($row->expires_at),
-					'is_legacy' => false
-				);
-			}
-			
-			$output[] = $key_data;
-		}
-
-		// Return false if no keys found (maintain backward compatibility)
-		if(empty($output)){
-			return false;
+			$output[] = array(
+				'id' => $row->id,
+				'prefix' => $this->api_key_manager->mask_key($row->key_prefix),
+				'name' => $row->name,
+				'date_created' => $row->date_created,
+				'expires_at' => $row->expires_at,
+				'last_used_at' => $row->last_used_at,
+				'is_expired' => $this->api_key_manager->is_key_expired($row->expires_at),
+				'is_legacy' => false
+			);
 		}
 
 		return $output;
+	}
+
+	/**
+	 * Number of keys that still work (not revoked, not expired).
+	 *
+	 * @param int $user_id
+	 * @return int
+	 */
+	function count_active_api_keys($user_id)
+	{
+		$this->db->where('user_id', (int) $user_id);
+		$this->db->where('revoked_at', NULL);
+		$this->db->where('(expires_at IS NULL OR expires_at > ' . (int) time() . ')', NULL, FALSE);
+		return (int) $this->db->count_all_results('api_keys');
 	}
 
 
 	/**
 	 * 
 	 * 
-	 * Create a new API token for user
+	 * Create a new API key. Only the hash and prefix are stored.
 	 * 
 	 * @param int $user_id User ID
-	 * @param string $key Optional - if provided, must be at least 10 chars. If NULL, generates secure key
 	 * @param string $name Optional - user-friendly name for the key
 	 * @param int $expires_in_days Optional - expiration in days (default: 365 days / 1 year)
 	 * @return array Array with 'key' (full key shown once), 'prefix', 'id'
 	 */
-	function set_api_key($user_id, $key=NULL, $name=NULL, $expires_in_days=NULL)
+	function set_api_key($user_id, $name=NULL, $expires_in_days=NULL)
 	{
 		$this->load->library('api_key_manager');
 		
-		// Generate key if not provided or invalid
-		if(!$key || strlen(trim($key)) < 10){
+		// key_prefix is unique. A clash is practically impossible with 48 random bits,
+		// but retry rather than fail.
+		for ($attempt = 0; $attempt < 3; $attempt++) {
 			$key_data = $this->api_key_manager->generate_secure_key();
-			$key = $key_data['key'];
-		} else {
-			// If key provided, generate hash and prefix
-			$key_data = array(
-				'key' => $key,
-				'prefix' => $this->api_key_manager->extract_prefix($key),
-				'hash' => $this->api_key_manager->hash_key($key)
-			);
+			$exists = $this->db->select('id')->where('key_prefix', $key_data['prefix'])->get('api_keys')->row();
+			if (!$exists) {
+				break;
+			}
 		}
 		
 		// Calculate expiration (default: 1 year from now)
@@ -1671,40 +1669,45 @@ class Ion_auth_model extends CI_Model
 	 * Remove API key (soft delete - sets revoked_at)
 	 * 
 	 * @param int $user_id User ID
-	 * @param string|int $key_prefix_or_id Key prefix (12 chars) or key ID
-	 * @return bool TRUE on success, FALSE on failure
+	 * @param int $key_id Key ID
+	 * @return bool TRUE if a key was revoked
 	 */
-	function delete_api_key($user_id, $key_prefix_or_id)
+	function delete_api_key($user_id, $key_id)
 	{
-		$this->db->where("user_id", $user_id);
-		
-		// Support both prefix and ID lookup
-		if(is_numeric($key_prefix_or_id)){
-			$this->db->where("id", $key_prefix_or_id);
-		} else {
-			$this->db->where("key_prefix", $key_prefix_or_id);
+		$key_id = (int) $key_id;
+		if ($key_id < 1) {
+			return FALSE;
 		}
-		
-		// Soft delete - set revoked_at timestamp
-		$result = $this->db->update("api_keys", array(
+
+		$this->db->where("user_id", (int) $user_id);
+		$this->db->where("id", $key_id);
+		$this->db->where("revoked_at", NULL);
+		$this->db->update("api_keys", array(
 			'revoked_at' => time()
 		));
 		
-		return $result !== FALSE;
+		return $this->db->affected_rows() > 0;
 	}
 	
 	/**
 	 * 
-	 * Validate API key (supports both new secure keys and legacy keys)
+	 * Validate API key
+	 *
+	 * Looks the row up by prefix, compares hashes in constant time, and rejects
+	 * revoked keys, expired keys and keys of inactive users.
 	 * 
 	 * @param string $key The API key to validate
 	 * @return object|false Key record on success, FALSE on failure
 	 */
 	function validate_api_key($key)
 	{
+		$key = is_string($key) ? trim($key) : '';
+		if (strlen($key) < 20) {
+			return FALSE;
+		}
+
 		$this->load->library('api_key_manager');
 		
-		// Try prefix lookup for secure keys
 		$prefix = $this->api_key_manager->extract_prefix($key);
 		$this->db->select('api_keys.*');
 		$this->db->from('api_keys');
@@ -1712,89 +1715,31 @@ class Ion_auth_model extends CI_Model
 		$this->db->where("api_keys.key_prefix", $prefix);
 		$this->db->where("api_keys.revoked_at", NULL); // Not revoked
 		$this->db->where($this->tables['users'] . '.active', 1); // User account must be active
-		$row = $this->db->get()->row();
+		$query = $this->db->get();
+		$row = $query ? $query->row() : NULL;
 		
-		if($row){
-			// New key found - validate with hash
-			$provided_hash = $this->api_key_manager->hash_key($key);
-			
-			// Compare hash using constant-time comparison
-			if($this->api_key_manager->constant_time_compare($row->key_hash, $provided_hash)){
-				// Expired?
-				if($this->api_key_manager->is_key_expired($row->expires_at)){
-					return FALSE;
-				}
-				
-				// Update last_used_at on successful validation
-				$this->db->where("id", $row->id);
-				$this->db->update("api_keys", array(
-					'last_used_at' => time()
-				));
-				return $row;
-			}
-			// Hash mismatch
+		if(!$row){
+			return FALSE;
+		}
+
+		// Compare hash using constant-time comparison
+		if(!$this->api_key_manager->constant_time_compare((string) $row->key_hash, $this->api_key_manager->hash_key($key))){
+			return FALSE;
+		}
+
+		if($this->api_key_manager->is_key_expired($row->expires_at)){
 			return FALSE;
 		}
 		
-		// Fallback: Try legacy method (direct api_key lookup)
-		// Check if legacy support is enabled
-		$legacy_support = $this->config->item('api_key_enable_legacy_support');
-		if($legacy_support === NULL){
-			$legacy_support = FALSE; // off unless rest.php turns it on
+		// Update last_used_at, at most once per API_KEY_LAST_USED_INTERVAL
+		$now = time();
+		if(empty($row->last_used_at) || ($now - (int) $row->last_used_at) >= self::API_KEY_LAST_USED_INTERVAL){
+			$this->db->where("id", $row->id);
+			$this->db->update("api_keys", array('last_used_at' => $now));
+			$row->last_used_at = $now;
 		}
-		
-		if($legacy_support){
-			// Only look for keys that haven't been migrated yet
-			$this->db->select('api_keys.*');
-			$this->db->from('api_keys');
-			$this->db->join($this->tables['users'], 'api_keys.user_id = ' . $this->tables['users'] . '.id', 'inner');
-			$this->db->where("api_keys.api_key", $key);
-			$this->db->where("api_keys.key_hash", NULL); // Only unmigrated legacy keys
-			$this->db->where("api_keys.revoked_at", NULL); // Not revoked
-			$this->db->where($this->tables['users'] . '.active', 1); // User account must be active
-			$row = $this->db->get()->row();
-			
-			if($row){
-				// Legacy key found, migrate on-the-fly
-				$key_hash = $this->api_key_manager->hash_key($key);
-				$key_prefix = $this->api_key_manager->extract_prefix($key);
-				
-				// Set expiration: 1 year from NOW (migration date), not creation date
-				// This ensures legacy keys get a fresh expiration period when migrated
-				$expires_at = time() + (365 * 24 * 60 * 60); // 1 year from now
-				
-				// Migrate the key: add hash, prefix, expiration, and clear api_key
-				$this->db->where("id", $row->id);
-				$this->db->update("api_keys", array(
-					'key_hash' => $key_hash,
-					'key_prefix' => $key_prefix,
-					'expires_at' => $expires_at,
-					'last_used_at' => time(),
-					'api_key' => NULL // Clear the plain text key
-				));
-				
-				// Reload the row with new data
-				$this->db->where("id", $row->id);
-				$migrated_row = $this->db->get("api_keys")->row();
-				
-				if($migrated_row){
-					// Ensure user_id is preserved
-					if(!isset($migrated_row->user_id) && isset($row->user_id)){
-						$migrated_row->user_id = $row->user_id;
-					}
-					
-					log_message('info', 'Legacy API key migrated: ID ' . $migrated_row->id . ', User ID ' . (isset($migrated_row->user_id) ? $migrated_row->user_id : 'NULL') . ', Prefix: ' . $migrated_row->key_prefix);					
-					return $migrated_row;
-				}
-				
-				// Fallback: return original row if reload failed
-				log_message('error', 'Failed to reload migrated API key: ID ' . $row->id);
-				return $row;
-			}
-		}
-		
-		// API key not found in either method
-		return FALSE;
+
+		return $row;
 	}
 
 	/**

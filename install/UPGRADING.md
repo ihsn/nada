@@ -124,9 +124,9 @@ Catalog search pages past the numbered pages are reached with a cursor (URLs end
 
 ## API keys created before NADA 5.6
 
-Keys from earlier versions that have not been converted are rejected by default. Users with such keys need to create a new key.
+The database migration converts keys from earlier versions to the hashed format, so they keep working. A converted key that had no expiry date expires one year after the upgrade. Keys shorter than 20 characters are revoked; their owners need to create a new key.
 
-To accept them temporarily, set `$config['api_key_enable_legacy_support'] = TRUE;` in `application/config/rest.php`. Each old key is then converted the first time it is used, and expires one year later.
+The `api_key_enable_legacy_support` setting in `application/config/rest.php` no longer has any effect.
 
 ## NADA-AI API key
 

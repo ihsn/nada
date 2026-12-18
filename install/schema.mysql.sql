@@ -1591,7 +1591,7 @@ CREATE TABLE `api_keys` (
   `is_private_key` int(11) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `key_UNIQUE` (`api_key`),
-  KEY `idx_key_prefix` (`key_prefix`),
+  UNIQUE KEY `UQ_api_keys_key_prefix` (`key_prefix`),
   KEY `idx_key_hash` (`key_hash`),
   KEY `idx_expires_at` (`expires_at`),
   KEY `idx_user_revoked` (`user_id`, `revoked_at`)

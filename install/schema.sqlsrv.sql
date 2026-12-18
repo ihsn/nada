@@ -1563,7 +1563,8 @@ CREATE TABLE api_keys (
 CREATE UNIQUE NONCLUSTERED INDEX IX_api_keys_legacy ON api_keys(api_key)
 WHERE api_key IS NOT NULL;
 
-CREATE NONCLUSTERED INDEX IX_api_keys_key_prefix ON api_keys(key_prefix);
+CREATE UNIQUE NONCLUSTERED INDEX UQ_api_keys_key_prefix ON api_keys(key_prefix)
+WHERE key_prefix IS NOT NULL;
 CREATE NONCLUSTERED INDEX IX_api_keys_key_hash ON api_keys(key_hash);
 CREATE NONCLUSTERED INDEX IX_api_keys_expires_at ON api_keys(expires_at);
 CREATE NONCLUSTERED INDEX IX_api_keys_user_revoked ON api_keys(user_id, revoked_at);

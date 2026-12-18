@@ -79,10 +79,8 @@ class DefaultAuth implements AuthInterface
 			redirect("auth/verify_code", 'refresh');
 		}
 
-		//check if user already has 5 api keys
-		$api_keys=$this->ci->ion_auth->get_api_keys($this->ci->session->userdata('user_id'));
-		
-		if (is_array($api_keys) && count($api_keys) >= 5)
+		//check if user already has 5 active (not revoked, not expired) api keys
+		if ($this->ci->ion_auth->count_active_api_keys($this->ci->session->userdata('user_id')) >= Ion_auth_model::MAX_API_KEYS_PER_USER)
 		{
 			show_error(t('Maximum number of API keys reached. You can only have 5 API keys at a time.'), 403, "Error");
 		}
@@ -105,14 +103,9 @@ class DefaultAuth implements AuthInterface
 		$this->_is_logged_in();
 		$this->_require_post_with_csrf();
 		
-		// Support both key_id (new) and api_key (legacy) for backward compatibility
-		$key_identifier = $this->ci->input->post("key_id");
-		if (!$key_identifier) {
-			$key_identifier = $this->ci->input->post("api_key"); // Legacy support
-		}
-		
-		if ($key_identifier) {
-			$this->ci->ion_auth->delete_api_key($this->ci->session->userdata('user_id'), $key_identifier);
+		$key_id = (int) $this->ci->input->post("key_id");
+		if ($key_id > 0) {
+			$this->ci->ion_auth->delete_api_key($this->ci->session->userdata('user_id'), $key_id);
 		}
 		
 		redirect("auth/profile", 'refresh');
@@ -134,6 +127,7 @@ class DefaultAuth implements AuthInterface
 
 		//get user api keys
 		$data['api_keys']=$this->ci->ion_auth->get_api_keys($this->ci->session->userdata('user_id'));
+		$data['api_key_can_generate']=$this->ci->ion_auth->count_active_api_keys($this->ci->session->userdata('user_id')) < Ion_auth_model::MAX_API_KEYS_PER_USER;
 
 		//get user licensed requests
 		$data['lic_requests']=$this->ci->Licensed_model->get_user_requests($data['user']->id);
