@@ -33,6 +33,7 @@ $lang['permissions']="Permissions";
 $lang['search']="Search";
 $lang['reset']="Reset";
 $lang['no_records_found']="No records were found";
+$lang['citations_search_failed']="The search could not be completed. Please try again later.";
 $lang['showing %d-%d of %d']="Showing %d-%d of %d";
 $lang['yes']="Yes";
 $lang['no']="No";

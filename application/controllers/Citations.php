@@ -38,6 +38,7 @@ class Citations extends MY_Controller {
 		$data['pager_text']=$this->pager_text;
 		$data['pager_links']=$this->pager_links;
 		$data['pager_note']=$this->pager_note;
+		$data['search_failed']=$this->search_failed;
 		$data['active_repo']=$collection;
 		$data['repo']=$repo;
 		$content=$this->load->view('citations/public_search', $data,true);
@@ -90,6 +91,9 @@ class Citations extends MY_Controller {
 	public $pager_links = '';
 	public $pager_note = '';
 
+	/** Set by _search() when the search engine returned an error (logged); the view says so instead of "no records". */
+	public $search_failed = false;
+
 	/** Query string fields a page link keeps. */
 	private $pager_fields = array('keywords', 'field', 'sort_by', 'sort_order', 'collection', 'ctype', 'from', 'to');
 
@@ -124,7 +128,14 @@ class Citations extends MY_Controller {
 
 		$search = function ($offset, $cursor) use ($per_page, $search_options, $sort_by, $sort_order, $collection) {
 			$this->Citation_model->search_cursor = $cursor;
-			return $this->Citation_model->search($per_page, $offset, $search_options, $sort_by, $sort_order, $published=1, $repository=$collection);
+			$rows = $this->Citation_model->search($per_page, $offset, $search_options, $sort_by, $sort_order, $published=1, $repository=$collection);
+			if (!is_array($rows)) {
+				// a failed query (e.g. no full-text index): the search libraries return FALSE and the DB layer logged the error
+				log_message('error', 'Citations search failed: ' . json_encode(array('keywords' => $search_options['keywords'], 'offset' => $offset)));
+				$this->search_failed = true;
+				return array();
+			}
+			return $rows;
 		};
 
 		try {

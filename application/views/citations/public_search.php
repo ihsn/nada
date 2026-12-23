@@ -106,6 +106,8 @@
 
         </div>
 
+        <?php elseif (!empty($search_failed)): ?>
+            <div class="alert alert-warning"><?php echo t('citations_search_failed');?></div>
         <?php else: ?>
             <?php echo t('no_records_found');?>
         <?php endif; ?>
