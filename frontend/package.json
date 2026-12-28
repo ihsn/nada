@@ -23,7 +23,7 @@
     "@tiptap/extension-underline": "^3.32.2",
     "@tiptap/starter-kit": "^3.32.2",
     "@tiptap/vue-3": "^3.32.2",
-    "axios": "^1.16.0",
+    "axios": "^1.22.0",
     "chart.js": "^4.4.8",
     "codemirror": "^6.0.2",
     "dompurify": "^3.4.11",
